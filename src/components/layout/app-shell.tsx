@@ -19,7 +19,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="mesh-bg flex min-h-screen bg-background">
       <Suspense fallback={<div className="hidden w-64 border-r md:block" />}>
-        <div className="animate-slide-in-left">
+        {/* Le conteneur est sticky (et non l'aside) : sinon la barre défile avec la page */}
+        <div className="animate-slide-in-left sticky top-0 hidden h-dvh shrink-0 self-start md:block">
           <AppSidebar />
         </div>
       </Suspense>

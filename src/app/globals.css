@@ -399,7 +399,8 @@
   .mesh-bg {
     position: relative;
     isolation: isolate;
-    overflow: hidden;
+    /* clip (et non hidden) : coupe les halos sans casser position: sticky */
+    overflow: clip;
     /* Fond sobre façon Cisco : un simple halo bleu très léger */
     background-image:
       radial-gradient(at 100% 0%, rgb(4 159 217 / 0.07) 0px, transparent 45%),
