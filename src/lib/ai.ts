@@ -113,6 +113,59 @@ function buildUserPrompt(input: AiAssistInput) {
   return lines.join("\n");
 }
 
+/** Modèle de secours (quota et charge séparés du modèle principal). */
+const GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest";
+
+class GeminiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+  }
+}
+
+/** Surcharge / quota / erreur serveur : ça vaut le coup de réessayer ou de changer de modèle. */
+function isTransientGeminiError(error: unknown) {
+  if (!(error instanceof GeminiError)) return false;
+  return (
+    [429, 500, 502, 503, 504].includes(error.status) ||
+    /high demand|overloaded|unavailable|try again/i.test(error.message)
+  );
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Appelle Gemini avec 2 tentatives par modèle (pause courte entre les deux),
+ * puis bascule sur le modèle de secours si Google est saturé ou si le modèle n'existe plus.
+ */
+async function callGeminiWithFallback(apiKey: string, model: string, system: string, user: string) {
+  const models = [...new Set([model, GEMINI_FALLBACK_MODEL])];
+  let lastError: unknown;
+
+  for (const candidate of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await callGemini(apiKey, candidate, system, user);
+      } catch (error) {
+        lastError = error;
+        const modelGone = error instanceof GeminiError && error.status === 404;
+        if (modelGone) break; // modèle retiré → modèle suivant
+        if (!isTransientGeminiError(error)) throw error; // ex. clé invalide : inutile d'insister
+        if (attempt === 0) await sleep(1500);
+      }
+    }
+  }
+
+  if (isTransientGeminiError(lastError)) {
+    throw new Error(
+      "Gemini est saturé en ce moment (offre gratuite). Réessaie dans une minute."
+    );
+  }
+  throw lastError instanceof Error ? lastError : new Error("Erreur Gemini");
+}
+
 async function callGemini(apiKey: string, model: string, system: string, user: string) {
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
@@ -132,7 +185,7 @@ async function callGemini(apiKey: string, model: string, system: string, user: s
 
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.error?.message || "Erreur Gemini");
+    throw new GeminiError(data?.error?.message || "Erreur Gemini", response.status);
   }
 
   const text = data?.candidates?.[0]?.content?.parts
@@ -204,7 +257,7 @@ export async function runAiAssist(input: AiAssistInput): Promise<AiAssistResult>
 
   const text =
     config.provider === "gemini"
-      ? await callGemini(config.apiKey, config.model, system, user)
+      ? await callGeminiWithFallback(config.apiKey, config.model, system, user)
       : await callOpenAiCompatible(
           config.baseUrl,
           config.apiKey,

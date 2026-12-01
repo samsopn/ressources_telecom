@@ -7,6 +7,9 @@ import {
   runAiAssist,
 } from "@/lib/ai";
 
+// Laisse le temps aux nouvelles tentatives / au modèle de secours
+export const maxDuration = 60;
+
 export async function GET() {
   const session = await auth();
   if (!session) {
