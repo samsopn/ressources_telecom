@@ -2,6 +2,7 @@
 
 import { AppHeader } from "@/components/layout/app-header";
 import { AiAssistButtons } from "@/components/resources/ai-assist-buttons";
+import { AiChat } from "@/components/ai/ai-chat";
 import { ResourceFormDialog } from "@/components/resources/resource-form-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -193,6 +194,39 @@ export function ResourceDetailPageClient() {
               }}
               onApplyNotes={(notes) => {
                 void patchResource.mutateAsync({ notes });
+              }}
+            />
+
+            <AiChat
+              key={resource.id}
+              resource={{
+                id: resource.id,
+                title: resource.title,
+                description: resource.description,
+                url: resource.url,
+                notes: resource.notes,
+                filePath: resource.type === "FILE" ? resource.filePath : null,
+                mimeType: resource.mimeType,
+              }}
+              suggestions={
+                resource.type === "FILE"
+                  ? [
+                      "Résume ce document en 5 points",
+                      "Explique les formules clés",
+                      "Fais-moi un quiz de 5 questions",
+                      "Quelles notions dois-je maîtriser avant ?",
+                    ]
+                  : [
+                      "De quoi parle cette ressource ?",
+                      "Explique-moi les notions clés",
+                      "Fais-moi un quiz de 5 questions",
+                    ]
+              }
+              onSaveToNotes={async (content) => {
+                const current = resource.notes?.trim();
+                await patchResource.mutateAsync({
+                  notes: current ? `${current}\n\n---\n\n${content}` : content,
+                });
               }}
             />
 

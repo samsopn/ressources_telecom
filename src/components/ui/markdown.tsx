@@ -20,7 +20,7 @@ export function Markdown({
   return (
     <div
       className={cn(
-        "prose prose-sm dark:prose-invert max-w-none",
+        "md-content prose prose-sm dark:prose-invert max-w-none",
         "prose-headings:font-heading prose-headings:tracking-tight",
         "prose-a:text-primary prose-code:rounded prose-code:bg-muted prose-code:px-1",
         "prose-pre:bg-muted prose-pre:border prose-pre:border-border/50",

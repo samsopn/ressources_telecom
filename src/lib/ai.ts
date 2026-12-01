@@ -134,6 +134,9 @@ function buildUserPrompt(input: AiAssistInput) {
   return lines.join("\n");
 }
 
+/** Un message de conversation (le PDF éventuel est joint au premier message utilisateur). */
+export type ChatTurn = { role: "user" | "assistant"; content: string };
+
 /** Modèle de secours (quota et charge séparés du modèle principal). */
 const GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest";
 
@@ -165,8 +168,9 @@ async function callGeminiWithFallback(
   apiKey: string,
   model: string,
   system: string,
-  user: string,
-  attachment?: AiAttachment
+  turns: ChatTurn[],
+  attachment?: AiAttachment,
+  maxOutputTokens?: number
 ) {
   const models = [...new Set([model, GEMINI_FALLBACK_MODEL])];
   let lastError: unknown;
@@ -174,7 +178,7 @@ async function callGeminiWithFallback(
   for (const candidate of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        return await callGemini(apiKey, candidate, system, user, attachment);
+        return await callGemini(apiKey, candidate, system, turns, attachment, maxOutputTokens);
       } catch (error) {
         lastError = error;
         const modelGone = error instanceof GeminiError && error.status === 404;
@@ -197,9 +201,21 @@ async function callGemini(
   apiKey: string,
   model: string,
   system: string,
-  user: string,
-  attachment?: AiAttachment
+  turns: ChatTurn[],
+  attachment?: AiAttachment,
+  maxOutputTokens?: number
 ) {
+  const firstUser = turns.findIndex((turn) => turn.role === "user");
+  const contents = turns.map((turn, i) => ({
+    role: turn.role === "assistant" ? "model" : "user",
+    parts: [
+      ...(attachment && i === firstUser
+        ? [{ inlineData: { mimeType: attachment.mimeType, data: attachment.data } }]
+        : []),
+      { text: turn.content },
+    ],
+  }));
+
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
     {
@@ -207,20 +223,10 @@ async function callGemini(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [
-          {
-            role: "user",
-            parts: [
-              ...(attachment
-                ? [{ inlineData: { mimeType: attachment.mimeType, data: attachment.data } }]
-                : []),
-              { text: user },
-            ],
-          },
-        ],
+        contents,
         generationConfig: {
           temperature: 0.4,
-          maxOutputTokens: attachment ? 2500 : 1200,
+          maxOutputTokens: maxOutputTokens ?? (attachment ? 2500 : 1200),
         },
       }),
     }
@@ -244,7 +250,7 @@ async function callOpenAiCompatible(
   apiKey: string,
   model: string,
   system: string,
-  user: string
+  turns: ChatTurn[]
 ) {
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
@@ -255,10 +261,7 @@ async function callOpenAiCompatible(
     body: JSON.stringify({
       model,
       temperature: 0.4,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
+      messages: [{ role: "system", content: system }, ...turns],
     }),
   });
 
@@ -314,13 +317,19 @@ export async function runAiAssist(
 
   const text =
     config.provider === "gemini"
-      ? await callGeminiWithFallback(config.apiKey, config.model, system, user, document)
+      ? await callGeminiWithFallback(
+          config.apiKey,
+          config.model,
+          system,
+          [{ role: "user", content: user }],
+          document
+        )
       : await callOpenAiCompatible(
           config.baseUrl,
           config.apiKey,
           config.model,
           system,
-          user
+          [{ role: "user", content: user }]
         );
 
   if (input.action === "suggest") {
@@ -357,5 +366,97 @@ export async function runAiAssist(
     ...source,
     action: input.action,
     content: text,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Chat conversationnel                                                */
+/* ------------------------------------------------------------------ */
+
+export const aiChatSchema = z.object({
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().trim().min(1).max(8000),
+      })
+    )
+    .min(1)
+    .max(40),
+  /** Ressource dont on discute (absente = assistant général) */
+  resource: z
+    .object({
+      title: z.string().optional().default(""),
+      description: z.string().optional().default(""),
+      url: z.string().optional().default(""),
+      notes: z.string().optional().default(""),
+      filePath: z.string().optional().default(""),
+      mimeType: z.string().optional().default(""),
+    })
+    .optional(),
+});
+
+export type AiChatInput = z.infer<typeof aiChatSchema>;
+export type AiChatResult = AiSource & { reply: string };
+
+/** Garde les 20 derniers messages, en commençant par un message utilisateur. */
+function trimHistory(messages: ChatTurn[]) {
+  let recent = messages.slice(-20);
+  const firstUser = recent.findIndex((m) => m.role === "user");
+  recent = firstUser > 0 ? recent.slice(firstUser) : recent;
+  return recent;
+}
+
+function buildChatSystemPrompt(input: AiChatInput, withDocument: boolean) {
+  const base = `Tu es un tuteur expert en réseaux et télécoms (routing, switching, BGP, OSPF, MPLS, 5G, fibre, traitement du signal, CCNA/CCNP).
+Tu discutes avec un étudiant : réponds en français, de façon claire et pédagogique, en Markdown (titres courts, listes, formules en texte simple).
+Adapte la longueur à la question : courte pour une question simple, détaillée si on te demande d'expliquer.
+Si tu ne sais pas ou si l'info n'est pas dans le document, dis-le au lieu d'inventer.`;
+
+  if (!input.resource) return base;
+
+  const r = input.resource;
+  return `${base}
+
+La conversation porte sur cette ressource de l'étudiant :
+- Titre : ${r.title || "(vide)"}
+- Description : ${r.description || "(vide)"}
+- URL : ${r.url || "(aucune)"}
+- Notes personnelles : ${r.notes || "(aucune)"}
+${
+  withDocument
+    ? "Le document PDF de la ressource est joint au premier message : appuie tes réponses sur son contenu et cite les sections ou pages quand c'est utile."
+    : "Le contenu du document n'est pas disponible : appuie-toi sur le titre, la description et les notes, et précise-le si besoin."
+}`;
+}
+
+export async function runAiChat(
+  input: AiChatInput,
+  attachment?: AiAttachment,
+  notice?: string
+): Promise<AiChatResult> {
+  const config = getAiConfig();
+  if (!config) {
+    throw new Error(
+      "IA non configurée. Ajoute GEMINI_API_KEY ou OPENAI_API_KEY (ou AI_API_KEY) puis Redeploy."
+    );
+  }
+
+  const document = config.provider === "gemini" ? attachment : undefined;
+  const system = buildChatSystemPrompt(input, Boolean(document));
+  const turns = trimHistory(input.messages);
+
+  const reply =
+    config.provider === "gemini"
+      ? await callGeminiWithFallback(config.apiKey, config.model, system, turns, document, 3000)
+      : await callOpenAiCompatible(config.baseUrl, config.apiKey, config.model, system, turns);
+
+  return {
+    reply,
+    usedDocument: Boolean(document),
+    notice:
+      attachment && !document
+        ? "Lecture du PDF disponible uniquement avec Gemini."
+        : notice,
   };
 }
