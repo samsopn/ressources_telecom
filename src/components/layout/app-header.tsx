@@ -6,7 +6,6 @@ import { signOut } from "next-auth/react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { KeyboardHints } from "@/components/layout/keyboard-hints";
 import { MobileMenuButton } from "@/components/layout/app-shell";
 import { useAppActions } from "@/providers/app-actions-provider";
 import { useSidebar } from "@/providers/sidebar-provider";
@@ -90,7 +89,6 @@ export function AppHeader({
               <Search data-icon="inline-start" />
               Recherche
             </Button>
-            <KeyboardHints />
             <ThemeToggle />
             <Button
               variant="outline"
