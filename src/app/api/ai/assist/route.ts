@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
 import {
   aiAssistSchema,
   getAiDiagnostics,
@@ -8,24 +7,22 @@ import {
   type AiAttachment,
 } from "@/lib/ai";
 import { loadPdfForAi, MAX_AI_DOCUMENT_BYTES } from "@/lib/ai-document";
+import { userCanAccessFile } from "@/lib/file-access";
+import { getCurrentUser, unauthorized } from "@/lib/session";
 
 // Laisse le temps aux nouvelles tentatives / au modèle de secours
 export const maxDuration = 60;
 
 export async function GET() {
-  const session = await auth();
-  if (!session) {
-    return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  }
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
 
   return NextResponse.json(getAiDiagnostics());
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session) {
-    return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  }
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
 
   if (!isAiConfigured()) {
     return NextResponse.json(
@@ -48,7 +45,12 @@ export async function POST(request: NextRequest) {
     // « Expliquer » et « Tags & catégorie » lisent le PDF de la ressource si possible
     let attachment: AiAttachment | undefined;
     let notice: string | undefined;
-    if (parsed.data.action !== "summarize" && parsed.data.filePath) {
+    // Le PDF n'est lu que s'il appartient à l'utilisateur
+    if (
+      parsed.data.action !== "summarize" &&
+      parsed.data.filePath &&
+      (await userCanAccessFile(user.id, parsed.data.filePath))
+    ) {
       const loaded = await loadPdfForAi(parsed.data.filePath, parsed.data.mimeType);
       if (loaded.status === "ok") {
         attachment = { mimeType: loaded.document.mimeType, data: loaded.document.data };

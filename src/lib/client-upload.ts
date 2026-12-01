@@ -1,6 +1,7 @@
 "use client";
 
 import { upload } from "@vercel/blob/client";
+import { getSession } from "next-auth/react";
 
 export type ClientUploadResult = {
   filePath: string;
@@ -17,9 +18,10 @@ function isLocalHost() {
   return host === "localhost" || host === "127.0.0.1";
 }
 
-function safePathname(fileName: string) {
+function safePathname(fileName: string, userId: string) {
   const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-  return `uploads/${Date.now()}-${safeName}`;
+  // Doit correspondre au dossier autorisé par /api/blob/upload
+  return `uploads/${userId}/${Date.now()}-${safeName}`;
 }
 
 /**
@@ -33,7 +35,10 @@ export async function uploadResourceFile(file: File): Promise<ClientUploadResult
     );
   }
 
-  const pathname = safePathname(file.name);
+  const session = await getSession();
+  const userId = session?.user?.id;
+  if (!userId) throw new Error("Session expirée : reconnecte-toi.");
+  const pathname = safePathname(file.name, userId);
   const access =
     process.env.NEXT_PUBLIC_BLOB_ACCESS === "private" ? "private" : "public";
 

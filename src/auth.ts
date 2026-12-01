@@ -1,36 +1,35 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
+import { authConfig } from "@/auth.config";
+import { prisma } from "@/lib/prisma";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  trustHost: true,
+  ...authConfig,
   providers: [
     Credentials({
-      name: "Credentials",
+      name: "Email",
       credentials: {
-        username: { label: "Identifiant", type: "text" },
+        email: { label: "Email", type: "email" },
         password: { label: "Mot de passe", type: "password" },
       },
       async authorize(credentials) {
-        const username = process.env.AUTH_USERNAME ?? "admin";
-        const password = credentials?.password as string | undefined;
+        const email = String(credentials?.email ?? "").trim().toLowerCase();
+        const password = String(credentials?.password ?? "");
+        if (!email || !password) return null;
 
-        if (!credentials?.username || !password) return null;
-        if (credentials.username !== username) return null;
+        const user = await prisma.user.findUnique({ where: { email } });
+        const valid = user ? await bcrypt.compare(password, user.passwordHash) : false;
 
-        const passwordHash = process.env.AUTH_PASSWORD_HASH;
-        const plainPassword = process.env.AUTH_PASSWORD ?? "admin";
+        if (!user || !valid) {
+          await sleep(600); // ralentit les essais de mots de passe
+          return null;
+        }
 
-        const valid = passwordHash
-          ? await bcrypt.compare(password, passwordHash)
-          : password === plainPassword;
-
-        if (!valid) return null;
-
-        return { id: "1", name: username };
+        return { id: user.id, email: user.email, name: user.name ?? user.email, role: user.role };
       },
     }),
   ],
-  session: { strategy: "jwt" },
-  pages: { signIn: "/login" },
 });

@@ -2,26 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resourceSchema } from "@/lib/validations";
 import { Prisma, ResourceType } from "@/generated/prisma/client";
+import { getCurrentUser, unauthorized } from "@/lib/session";
+import { syncUserTags } from "@/lib/tags";
+import { canAttachFile } from "@/lib/file-access";
 
 const resourceInclude = {
   category: true,
   tags: { include: { tag: true } },
 } satisfies Prisma.ResourceInclude;
 
-async function syncTags(tagNames: string[] = []) {
-  const uniqueNames = [...new Set(tagNames.map((name) => name.trim()).filter(Boolean))];
-  return Promise.all(
-    uniqueNames.map((name) =>
-      prisma.tag.upsert({
-        where: { name },
-        update: {},
-        create: { name },
-      })
-    )
-  );
-}
-
 export async function GET(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
   const { searchParams } = request.nextUrl;
   const q = searchParams.get("q")?.trim();
   const categoryId = searchParams.get("categoryId");
@@ -40,6 +32,7 @@ export async function GET(request: NextRequest) {
   const tagFilters = [...new Set([...(tag ? [tag] : []), ...tags])];
 
   const where: Prisma.ResourceWhereInput = {
+    userId: user.id,
     ...(categoryId ? { categoryId } : {}),
     ...(uncategorized === "true" ? { categoryId: null } : {}),
     ...(type ? { type } : {}),
@@ -110,10 +103,25 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
+
   try {
     const body = await request.json();
     const data = resourceSchema.parse(body);
-    const tags = await syncTags(data.tagNames);
+
+    if (data.categoryId) {
+      const folder = await prisma.category.findFirst({
+        where: { id: data.categoryId, userId: user.id },
+        select: { id: true },
+      });
+      if (!folder) return NextResponse.json({ error: "Dossier introuvable" }, { status: 404 });
+    }
+    if (data.type === "FILE" && data.filePath && !(await canAttachFile(user.id, data.filePath))) {
+      return NextResponse.json({ error: "Fichier non autorisé" }, { status: 403 });
+    }
+
+    const tags = await syncUserTags(user.id, data.tagNames);
 
     const resource = await prisma.resource.create({
       data: {
@@ -128,6 +136,7 @@ export async function POST(request: NextRequest) {
         notes: data.notes,
         isFavorite: data.isFavorite ?? false,
         categoryId: data.categoryId || null,
+        userId: user.id,
         tags: {
           create: tags.map((tag) => ({ tagId: tag.id })),
         },

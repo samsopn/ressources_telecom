@@ -46,9 +46,10 @@ export function hasBlobCredentials() {
   return Boolean(getReadWriteToken());
 }
 
-export async function uploadFile(file: File): Promise<UploadResult> {
+export async function uploadFile(file: File, userId: string): Promise<UploadResult> {
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const uniqueName = `${Date.now()}-${safeName}`;
+  const safeUserId = userId.replace(/[^a-zA-Z0-9_-]/g, "");
   const buffer = Buffer.from(await file.arrayBuffer());
   const contentType = file.type || "application/octet-stream";
   const token = getReadWriteToken();
@@ -60,7 +61,7 @@ export async function uploadFile(file: File): Promise<UploadResult> {
       );
     }
 
-    const blob = await put(`uploads/${uniqueName}`, buffer, {
+    const blob = await put(`uploads/${safeUserId}/${uniqueName}`, buffer, {
       access: getBlobAccess(),
       contentType,
       token,
@@ -82,12 +83,12 @@ export async function uploadFile(file: File): Promise<UploadResult> {
   }
 
   // Dev local (XAMPP) : disque local
-  const uploadDir = path.join(process.cwd(), "public", "uploads");
+  const uploadDir = path.join(process.cwd(), "public", "uploads", safeUserId);
   await mkdir(uploadDir, { recursive: true });
   await writeFile(path.join(uploadDir, uniqueName), buffer);
 
   return {
-    filePath: `/uploads/${uniqueName}`,
+    filePath: `/uploads/${safeUserId}/${uniqueName}`,
     fileName: file.name,
     fileSize: file.size,
     mimeType: file.type,

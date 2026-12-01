@@ -4,8 +4,12 @@ import {
   hasBlobCredentials,
   uploadFile,
 } from "@/lib/storage";
+import { getCurrentUser, unauthorized } from "@/lib/session";
 
 export async function POST(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
+
   try {
     const formData = await request.formData();
     const file = formData.get("file");
@@ -27,7 +31,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await uploadFile(file);
+    const result = await uploadFile(file, user.id);
     return NextResponse.json(result);
   } catch (error) {
     const diagnostics = getBlobDiagnostics();

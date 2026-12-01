@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser, unauthorized } from "@/lib/session";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
 export async function GET(_request: NextRequest, context: RouteContext) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
   const { id } = await context.params;
 
-  const resource = await prisma.resource.findUnique({
-    where: { id },
+  const resource = await prisma.resource.findFirst({
+    where: { id, userId: user.id },
     include: {
       tags: { include: { tag: true } },
     },
@@ -24,6 +27,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   const related = await prisma.resource.findMany({
     where: {
       id: { not: id },
+      userId: user.id,
       OR: [
         ...(resource.categoryId ? [{ categoryId: resource.categoryId }] : []),
         ...(tagIds.length

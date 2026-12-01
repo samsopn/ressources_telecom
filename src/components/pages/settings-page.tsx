@@ -7,6 +7,7 @@ import { AppHeader } from "@/components/layout/app-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileDropZone } from "@/components/resources/file-drop-zone";
+import { AccountCard } from "@/components/pages/account-card";
 
 export function SettingsPageClient() {
   const queryClient = useQueryClient();
@@ -46,10 +47,12 @@ export function SettingsPageClient() {
     <>
       <AppHeader
         title="Paramètres"
-        description="Sauvegarde et restauration de tes données"
+        description="Ton compte, sauvegarde et restauration de tes données"
       />
 
       <div className="grid max-w-2xl gap-6 px-6 py-6">
+        <AccountCard />
+
         <Card className="glass-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 font-heading">
@@ -118,7 +121,7 @@ export function SettingsPageClient() {
           <CardContent className="space-y-2 text-sm text-muted-foreground">
             <p>
               <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">Ctrl+K</kbd>{" "}
-              — Focus recherche
+              — Recherche globale
             </p>
             <p>
               <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">N</kbd> —

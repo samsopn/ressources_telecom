@@ -57,30 +57,46 @@ const collections = [
   },
 ];
 
+/**
+ * Ajoute les dossiers, tags et collections de démo au compte indiqué
+ * (SEED_USER_EMAIL), ou au premier compte créé.
+ */
 async function main() {
+  const email = process.env.SEED_USER_EMAIL?.trim().toLowerCase();
+  const user = email
+    ? await prisma.user.findUnique({ where: { email } })
+    : await prisma.user.findFirst({ orderBy: { createdAt: "asc" } });
+
+  if (!user) {
+    throw new Error("Aucun compte : crée d'abord ton compte administrateur via /setup.");
+  }
+  const userId = user.id;
+
   for (const category of categories) {
     await prisma.category.upsert({
-      where: { slug: category.slug },
+      where: { userId_slug: { userId, slug: category.slug } },
       update: category,
-      create: category,
+      create: { ...category, userId },
     });
   }
 
   for (const name of tags) {
     await prisma.tag.upsert({
-      where: { name },
+      where: { userId_name: { userId, name } },
       update: {},
-      create: { name },
+      create: { name, userId },
     });
   }
 
   for (const collection of collections) {
     await prisma.collection.upsert({
-      where: { slug: collection.slug },
+      where: { userId_slug: { userId, slug: collection.slug } },
       update: collection,
-      create: collection,
+      create: { ...collection, userId },
     });
   }
+
+  console.log(`Données de démo ajoutées au compte ${user.email}`);
 }
 
 main()

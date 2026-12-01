@@ -65,7 +65,10 @@ export async function loadPdfForAi(
 
     if (kind === "local") {
       const uploadsDir = path.join(process.cwd(), "public", "uploads");
-      const fullPath = path.join(uploadsDir, path.basename(decodeURIComponent(filePath)));
+      const relative = decodeURIComponent(filePath).replace(/^\/uploads\//, "");
+      const fullPath = path.resolve(uploadsDir, relative);
+      // Empêche toute sortie du dossier uploads (../)
+      if (!fullPath.startsWith(uploadsDir + path.sep)) return { status: "none" };
       const info = await stat(fullPath);
       if (info.size > MAX_AI_DOCUMENT_BYTES) return { status: "too-large", bytes: info.size };
       const buffer = await readFile(fullPath);

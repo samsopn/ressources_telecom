@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser, notFound, unauthorized } from "@/lib/session";
+import { syncUserTags } from "@/lib/tags";
 
 const bulkSchema = z.object({
   ids: z.array(z.string().min(1)).min(1).max(100),
@@ -16,9 +18,28 @@ const bulkSchema = z.object({
 });
 
 export async function PATCH(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
+
   try {
     const body = bulkSchema.parse(await request.json());
-    const { ids, action } = body;
+    const { action } = body;
+
+    // Ne garde que les ressources de l'utilisateur
+    const owned = await prisma.resource.findMany({
+      where: { id: { in: body.ids }, userId: user.id },
+      select: { id: true },
+    });
+    const ids = owned.map((resource) => resource.id);
+    if (!ids.length) return NextResponse.json({ success: true, count: 0 });
+
+    if (action === "setCategory" && body.categoryId) {
+      const folder = await prisma.category.findFirst({
+        where: { id: body.categoryId, userId: user.id },
+        select: { id: true },
+      });
+      if (!folder) return notFound("Dossier introuvable");
+    }
 
     if (action === "favorite") {
       await prisma.resource.updateMany({
@@ -46,16 +67,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (action === "addTags") {
-      const names = [...new Set((body.tagNames ?? []).map((n) => n.trim()).filter(Boolean))];
-      const tags = await Promise.all(
-        names.map((name) =>
-          prisma.tag.upsert({
-            where: { name },
-            update: {},
-            create: { name },
-          })
-        )
-      );
+      const tags = await syncUserTags(user.id, body.tagNames ?? []);
 
       for (const resourceId of ids) {
         for (const tag of tags) {

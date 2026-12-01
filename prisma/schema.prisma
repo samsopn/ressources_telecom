@@ -12,6 +12,26 @@ enum ResourceType {
   FILE
 }
 
+enum Role {
+  USER
+  ADMIN
+}
+
+/// Compte utilisateur : chaque donnée appartient à un utilisateur.
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String?
+  passwordHash String
+  role         Role         @default(USER)
+  categories   Category[]
+  tags         Tag[]
+  collections  Collection[]
+  resources    Resource[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
 enum StudyStatus {
   TODO
   DOING
@@ -21,36 +41,50 @@ enum StudyStatus {
 model Category {
   id          String     @id @default(cuid())
   name        String
-  slug        String     @unique
+  slug        String
   icon        String?
   color       String?
-  description String?
+  description String?    @db.Text
+  /// Nullable uniquement pour les données d'avant les comptes (rattachées à l'installation)
+  userId      String?
+  user        User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
   parentId    String?
   parent      Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
   children    Category[] @relation("CategoryHierarchy")
   resources   Resource[]
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
+
+  @@unique([userId, slug])
+  @@index([userId, parentId])
 }
 
 model Tag {
   id        String        @id @default(cuid())
-  name      String        @unique
+  name      String
   color     String?
+  userId    String?
+  user      User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
   resources ResourceTag[]
   createdAt DateTime      @default(now())
+
+  @@unique([userId, name])
 }
 
 model Collection {
   id          String               @id @default(cuid())
   name        String
-  slug        String               @unique
-  description String?
+  slug        String
+  description String?              @db.Text
   color       String?
   icon        String?
+  userId      String?
+  user        User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
   resources   CollectionResource[]
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
+
+  @@unique([userId, slug])
 }
 
 model CollectionResource {
@@ -68,15 +102,17 @@ model CollectionResource {
 model Resource {
   id           String               @id @default(cuid())
   title        String
-  description  String?
+  description  String?              @db.Text
   type         ResourceType
-  url          String?
-  filePath     String?
+  url          String?              @db.Text
+  filePath     String?              @db.Text
   fileName     String?
   fileSize     Int?
   mimeType     String?
-  notes        String?
+  notes        String?              @db.Text
   isFavorite   Boolean              @default(false)
+  userId       String?
+  user         User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
   categoryId   String?
   category     Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   tags         ResourceTag[]
@@ -84,6 +120,9 @@ model Resource {
   lastViewedAt DateTime?
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
+
+  @@index([userId, categoryId])
+  @@index([userId, lastViewedAt])
 }
 
 model ResourceTag {

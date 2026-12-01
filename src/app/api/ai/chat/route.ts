@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
 import { aiChatSchema, isAiConfigured, runAiChat, type AiAttachment } from "@/lib/ai";
 import { loadPdfForAi, MAX_AI_DOCUMENT_BYTES } from "@/lib/ai-document";
+import { userCanAccessFile } from "@/lib/file-access";
+import { getCurrentUser, unauthorized } from "@/lib/session";
 
 // Nouvelles tentatives + lecture éventuelle d'un PDF
 export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session) {
-    return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  }
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
 
   if (!isAiConfigured()) {
     return NextResponse.json(
@@ -29,7 +28,8 @@ export async function POST(request: NextRequest) {
     let notice: string | undefined;
     const resource = parsed.data.resource;
 
-    if (resource?.filePath) {
+    // Le PDF n'est lu que s'il appartient à l'utilisateur
+    if (resource?.filePath && (await userCanAccessFile(user.id, resource.filePath))) {
       const loaded = await loadPdfForAi(resource.filePath, resource.mimeType);
       if (loaded.status === "ok") {
         attachment = { mimeType: loaded.document.mimeType, data: loaded.document.data };

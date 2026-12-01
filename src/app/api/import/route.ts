@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { getCurrentUser, unauthorized } from "@/lib/session";
+import { syncUserTags } from "@/lib/tags";
+import { canAttachFile } from "@/lib/file-access";
 
 const importSchema = z.object({
   version: z.number().optional(),
@@ -50,6 +53,9 @@ const importSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
+
   try {
     const body = await request.json();
     const data = importSchema.parse(body);
@@ -65,7 +71,7 @@ export async function POST(request: NextRequest) {
     if (data.categories) {
       for (const category of data.categories) {
         const saved = await prisma.category.upsert({
-          where: { slug: category.slug },
+          where: { userId_slug: { userId: user.id, slug: category.slug } },
           update: {
             name: category.name,
             icon: category.icon,
@@ -78,6 +84,7 @@ export async function POST(request: NextRequest) {
             icon: category.icon,
             color: category.color,
             description: category.description,
+            userId: user.id,
           },
         });
 
@@ -86,23 +93,38 @@ export async function POST(request: NextRequest) {
         }
         importedCategories++;
       }
+
+      // 2e passe : restaure l'arborescence des dossiers (parentId → nouvel id)
+      for (const category of data.categories) {
+        if (!category.id || !category.parentId) continue;
+        const childId = categoryIdMap.get(category.id);
+        const parentId = categoryIdMap.get(category.parentId);
+        if (childId && parentId && childId !== parentId) {
+          await prisma.category.update({ where: { id: childId }, data: { parentId } });
+        }
+      }
     }
 
     if (data.resources) {
       for (const resource of data.resources) {
-        const tags = await Promise.all(
-          (resource.tagNames ?? []).map((name) =>
-            prisma.tag.upsert({
-              where: { name },
-              update: {},
-              create: { name },
-            })
-          )
-        );
+        const tags = await syncUserTags(user.id, resource.tagNames ?? []);
 
-        const mappedCategoryId = resource.categoryId
-          ? (categoryIdMap.get(resource.categoryId) ?? resource.categoryId)
+        // Seuls les dossiers importés (ou déjà à l'utilisateur) sont acceptés
+        let mappedCategoryId = resource.categoryId
+          ? (categoryIdMap.get(resource.categoryId) ?? null)
           : null;
+        if (resource.categoryId && !mappedCategoryId) {
+          const existing = await prisma.category.findFirst({
+            where: { id: resource.categoryId, userId: user.id },
+            select: { id: true },
+          });
+          mappedCategoryId = existing?.id ?? null;
+        }
+
+        const filePath =
+          resource.filePath && (await canAttachFile(user.id, resource.filePath))
+            ? resource.filePath
+            : null;
 
         const created = await prisma.resource.create({
           data: {
@@ -110,13 +132,14 @@ export async function POST(request: NextRequest) {
             description: resource.description,
             type: resource.type,
             url: resource.url,
-            filePath: resource.filePath,
+            filePath,
             fileName: resource.fileName,
             fileSize: resource.fileSize,
             mimeType: resource.mimeType,
             notes: resource.notes,
             isFavorite: resource.isFavorite ?? false,
             categoryId: mappedCategoryId,
+            userId: user.id,
             tags: {
               create: tags.map((tag) => ({ tagId: tag.id })),
             },
@@ -131,14 +154,21 @@ export async function POST(request: NextRequest) {
     if (data.collections) {
       for (const collection of data.collections) {
         const saved = await prisma.collection.upsert({
-          where: { slug: collection.slug },
+          where: { userId_slug: { userId: user.id, slug: collection.slug } },
           update: {
             name: collection.name,
             description: collection.description,
             color: collection.color,
             icon: collection.icon,
           },
-          create: collection,
+          create: {
+            name: collection.name,
+            slug: collection.slug,
+            description: collection.description,
+            color: collection.color,
+            icon: collection.icon,
+            userId: user.id,
+          },
         });
         importedCollections++;
 
@@ -149,7 +179,7 @@ export async function POST(request: NextRequest) {
 
           if (!resourceId) {
             const existing = await prisma.resource.findFirst({
-              where: { title },
+              where: { title, userId: user.id },
               select: { id: true },
             });
             resourceId = existing?.id;

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resourceSchema } from "@/lib/validations";
 import { Prisma } from "@/generated/prisma/client";
+import { getCurrentUser, notFound, unauthorized } from "@/lib/session";
+import { syncUserTags } from "@/lib/tags";
 
 const resourceInclude = {
   category: true,
@@ -12,28 +14,21 @@ const resourceInclude = {
   },
 } satisfies Prisma.ResourceInclude;
 
-async function syncTags(tagNames: string[] = []) {
-  const uniqueNames = [...new Set(tagNames.map((name) => name.trim()).filter(Boolean))];
-  return Promise.all(
-    uniqueNames.map((name) =>
-      prisma.tag.upsert({
-        where: { name },
-        update: {},
-        create: { name },
-      })
-    )
-  );
-}
-
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
+async function ownedResource(userId: string, id: string) {
+  return prisma.resource.findFirst({ where: { id, userId }, select: { id: true } });
+}
+
 export async function GET(_request: NextRequest, context: RouteContext) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
   const { id } = await context.params;
 
-  const resource = await prisma.resource.findUnique({
-    where: { id },
+  const resource = await prisma.resource.findFirst({
+    where: { id, userId: user.id },
     include: resourceInclude,
   });
 
@@ -50,14 +45,25 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 }
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
   const { id } = await context.params;
+  if (!(await ownedResource(user.id, id))) return notFound("Ressource introuvable");
 
   try {
     const body = await request.json();
     const data = resourceSchema.partial().parse(body);
 
+    if (data.categoryId) {
+      const folder = await prisma.category.findFirst({
+        where: { id: data.categoryId, userId: user.id },
+        select: { id: true },
+      });
+      if (!folder) return notFound("Dossier introuvable");
+    }
+
     if (data.tagNames) {
-      const tags = await syncTags(data.tagNames);
+      const tags = await syncUserTags(user.id, data.tagNames);
       await prisma.resourceTag.deleteMany({ where: { resourceId: id } });
       await prisma.resourceTag.createMany({
         data: tags.map((tag) => ({ resourceId: id, tagId: tag.id })),
@@ -85,7 +91,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 }
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
   const { id } = await context.params;
+  if (!(await ownedResource(user.id, id))) return notFound("Ressource introuvable");
 
   await prisma.resource.delete({ where: { id } });
   return NextResponse.json({ success: true });

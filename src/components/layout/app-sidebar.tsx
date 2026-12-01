@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 import {
   ChevronDown,
   Clock,
   FolderKanban,
   FolderTree,
   MessagesSquare,
+  ShieldCheck,
   LayoutDashboard,
   Library,
   Network,
@@ -99,6 +101,12 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const [collectionsOpen, setCollectionsOpen] = useState(!collapsed);
   const [tagsOpen, setTagsOpen] = useState(false);
 
+  const { data: session } = useSession();
+  const isAdmin = session?.user?.role === "ADMIN";
+  const navItems = isAdmin
+    ? [...mainNav, { href: "/admin", label: "Comptes", icon: ShieldCheck }]
+    : mainNav;
+
   const { data: collections = [] } = useQuery({
     queryKey: ["collections"],
     queryFn: fetchCollections,
@@ -135,7 +143,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
         {!collapsed ? (
           <p className="mb-2 px-3 text-xs font-medium text-muted-foreground">Menu</p>
         ) : null}
-        {mainNav.map((item) => (
+        {navItems.map((item) => (
           <NavLink
             key={item.href}
             href={item.href}
@@ -267,6 +275,38 @@ export function AppSidebar() {
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
         <SidebarNav collapsed={collapsed} />
       </div>
+      <SidebarAccount collapsed={collapsed} />
     </aside>
+  );
+}
+
+/** Compte connecté, en bas de la barre (lien vers Paramètres). */
+function SidebarAccount({ collapsed }: { collapsed: boolean }) {
+  const { data: session } = useSession();
+  const user = session?.user;
+  if (!user) return null;
+  const label = user.name || user.email || "Mon compte";
+
+  return (
+    <Link
+      href="/settings"
+      title={collapsed ? label : "Mon compte"}
+      className={cn(
+        "flex shrink-0 items-center gap-2.5 border-t border-sidebar-border px-4 py-3 hover:bg-sidebar-accent",
+        collapsed && "justify-center px-2"
+      )}
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-semibold text-primary">
+        {label.slice(0, 1).toUpperCase()}
+      </span>
+      {!collapsed ? (
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">{label}</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {user.role === "ADMIN" ? "Administrateur" : user.email}
+          </span>
+        </span>
+      ) : null}
+    </Link>
   );
 }

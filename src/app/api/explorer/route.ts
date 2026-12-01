@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
+import { getCurrentUser, unauthorized } from "@/lib/session";
 
 const resourceInclude = {
   category: true,
   tags: { include: { tag: true } },
 } satisfies Prisma.ResourceInclude;
 
-async function getSubtreeIds(rootId: string) {
-  const all = await prisma.category.findMany({ select: { id: true, parentId: true } });
+async function getSubtreeIds(userId: string, rootId: string) {
+  const all = await prisma.category.findMany({
+    where: { userId },
+    select: { id: true, parentId: true },
+  });
   const result: string[] = [];
   const stack = [rootId];
   const seen = new Set<string>();
@@ -29,6 +33,8 @@ async function getSubtreeIds(rootId: string) {
  * - ?view=favorites|recent  vues « Accès rapide »
  */
 export async function GET(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
   const { searchParams } = request.nextUrl;
   const folderId = searchParams.get("folder") || null;
   const view = searchParams.get("view");
@@ -49,6 +55,7 @@ export async function GET(request: NextRequest) {
   if (view === "favorites" || view === "recent") {
     const resources = await prisma.resource.findMany({
       where: {
+        userId: user.id,
         ...(view === "favorites" ? { isFavorite: true } : { lastViewedAt: { not: null } }),
         ...textFilter,
       },
@@ -62,10 +69,10 @@ export async function GET(request: NextRequest) {
   let where: Prisma.ResourceWhereInput;
   if (q) {
     where = folderId
-      ? { categoryId: { in: await getSubtreeIds(folderId) }, ...textFilter }
-      : { ...textFilter };
+      ? { userId: user.id, categoryId: { in: await getSubtreeIds(user.id, folderId) }, ...textFilter }
+      : { userId: user.id, ...textFilter };
   } else {
-    where = { categoryId: folderId };
+    where = { userId: user.id, categoryId: folderId };
   }
 
   const resources = await prisma.resource.findMany({

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { getCurrentUser, notFound, unauthorized } from "@/lib/session";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -15,8 +16,30 @@ const updateStatusSchema = z.object({
   status: z.enum(["TODO", "DOING", "DONE"]),
 });
 
+const collectionInclude = {
+  resources: {
+    include: {
+      resource: {
+        include: {
+          category: true,
+          tags: { include: { tag: true } },
+        },
+      },
+    },
+    orderBy: { order: "asc" as const },
+  },
+  _count: { select: { resources: true } },
+};
+
+async function ownedCollection(userId: string, id: string) {
+  return prisma.collection.findFirst({ where: { id, userId }, select: { id: true } });
+}
+
 export async function PATCH(request: NextRequest, context: RouteContext) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
   const { id } = await context.params;
+  if (!(await ownedCollection(user.id, id))) return notFound("Collection introuvable");
 
   try {
     const body = updateStatusSchema.parse(await request.json());
@@ -36,20 +59,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const collection = await prisma.collection.findUnique({
       where: { id },
-      include: {
-        resources: {
-          include: {
-            resource: {
-              include: {
-                category: true,
-                tags: { include: { tag: true } },
-              },
-            },
-          },
-          orderBy: { order: "asc" },
-        },
-        _count: { select: { resources: true } },
-      },
+      include: collectionInclude,
     });
 
     return NextResponse.json(collection);
@@ -59,11 +69,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
   const { id } = await context.params;
+  if (!(await ownedCollection(user.id, id))) return notFound("Collection introuvable");
 
   try {
     const body = await request.json();
     const { resourceId } = addResourceSchema.parse(body);
+
+    const resource = await prisma.resource.findFirst({
+      where: { id: resourceId, userId: user.id },
+      select: { id: true },
+    });
+    if (!resource) return notFound("Ressource introuvable");
 
     const count = await prisma.collectionResource.count({
       where: { collectionId: id },
@@ -83,20 +102,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const collection = await prisma.collection.findUnique({
       where: { id },
-      include: {
-        resources: {
-          include: {
-            resource: {
-              include: {
-                category: true,
-                tags: { include: { tag: true } },
-              },
-            },
-          },
-          orderBy: { order: "asc" },
-        },
-        _count: { select: { resources: true } },
-      },
+      include: collectionInclude,
     });
 
     return NextResponse.json(collection);
@@ -106,17 +112,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
 }
 
 export async function DELETE(request: NextRequest, context: RouteContext) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
   const { id } = await context.params;
-  const resourceId = request.nextUrl.searchParams.get("resourceId");
+  if (!(await ownedCollection(user.id, id))) return notFound("Collection introuvable");
 
+  const resourceId = request.nextUrl.searchParams.get("resourceId");
   if (!resourceId) {
     return NextResponse.json({ error: "resourceId requis" }, { status: 400 });
   }
 
-  await prisma.collectionResource.delete({
-    where: {
-      collectionId_resourceId: { collectionId: id, resourceId },
-    },
+  await prisma.collectionResource.deleteMany({
+    where: { collectionId: id, resourceId },
   });
 
   return NextResponse.json({ success: true });

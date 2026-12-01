@@ -1,6 +1,7 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { getCurrentUser } from "@/lib/session";
+import { userUploadPrefix } from "@/lib/file-access";
 import {
   getBlobDiagnostics,
   hasBlobCredentials,
@@ -8,8 +9,8 @@ import {
 } from "@/lib/storage";
 
 export async function POST(request: Request): Promise<NextResponse> {
-  const session = await auth();
-  if (!session) {
+  const user = await getCurrentUser();
+  if (!user) {
     return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
   }
 
@@ -35,7 +36,11 @@ export async function POST(request: Request): Promise<NextResponse> {
     const jsonResponse = await handleUpload({
       body,
       request,
-      onBeforeGenerateToken: async () => {
+      onBeforeGenerateToken: async (pathname) => {
+        // Chaque utilisateur n'écrit que dans son propre dossier
+        if (!pathname.startsWith(userUploadPrefix(user.id)) || pathname.includes("..")) {
+          throw new Error("Chemin d'upload non autorisé");
+        }
         return {
           addRandomSuffix: true,
           maximumSizeInBytes: MAX_CLIENT_UPLOAD_BYTES,
