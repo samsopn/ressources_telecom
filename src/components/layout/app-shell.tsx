@@ -25,8 +25,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Suspense>
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-72 p-0">
-          <SheetHeader className="border-b px-4 py-4">
+        <SheetContent side="left" className="cisco-nav w-72 bg-sidebar p-0 text-sidebar-foreground">
+          <SheetHeader className="border-b border-sidebar-border px-4 py-4">
             <SheetTitle>Ressources Telecom</SheetTitle>
           </SheetHeader>
           <div className="overflow-y-auto px-3 py-4">
