@@ -1,18 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Sparkles, Wand2 } from "lucide-react";
+import { FileText, Loader2, Sparkles, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Markdown } from "@/components/ui/markdown";
 import { cn } from "@/lib/utils";
 
-type AiSuggestPayload = {
+type AiSourcePayload = { usedDocument?: boolean; notice?: string };
+
+type AiSuggestPayload = AiSourcePayload & {
   action: "suggest";
   categoryName: string | null;
   tags: string[];
   description: string;
 };
 
-type AiTextPayload = {
+type AiTextPayload = AiSourcePayload & {
   action: "summarize" | "explain";
   content: string;
 };
@@ -22,6 +25,9 @@ type AiAssistButtonsProps = {
   description: string;
   url?: string;
   notes: string;
+  /** Fichier de la ressource : si c'est un PDF, l'IA lit son contenu (Gemini) */
+  filePath?: string | null;
+  mimeType?: string | null;
   categoryNames: string[];
   onApplySuggest: (data: {
     categoryName: string | null;
@@ -38,6 +44,8 @@ export function AiAssistButtons({
   description,
   url,
   notes,
+  filePath,
+  mimeType,
   categoryNames,
   onApplySuggest,
   onApplyNotes,
@@ -49,11 +57,18 @@ export function AiAssistButtons({
   );
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [previewIsMarkdown, setPreviewIsMarkdown] = useState(false);
+  const [source, setSource] = useState<AiSourcePayload | null>(null);
+  const hasPdf =
+    Boolean(filePath) &&
+    (mimeType === "application/pdf" || /\.pdf($|\?)/i.test(filePath ?? ""));
 
   async function run(action: "suggest" | "summarize" | "explain") {
     setLoading(action);
     setError(null);
     setPreview(null);
+    setPreviewIsMarkdown(false);
+    setSource(null);
 
     try {
       const response = await fetch("/api/ai/assist", {
@@ -66,6 +81,8 @@ export function AiAssistButtons({
           url,
           notes,
           categories: categoryNames,
+          filePath: filePath ?? "",
+          mimeType: mimeType ?? "",
         }),
       });
 
@@ -75,6 +92,8 @@ export function AiAssistButtons({
           typeof data?.error === "string" ? data.error : "Échec de l'IA"
         );
       }
+
+      setSource({ usedDocument: data?.usedDocument, notice: data?.notice });
 
       if (action === "suggest") {
         const result = data as AiSuggestPayload;
@@ -97,6 +116,7 @@ export function AiAssistButtons({
         setPreview("Résumé appliqué aux notes.");
       } else {
         setPreview(result.content);
+        setPreviewIsMarkdown(true);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Échec de l'IA");
@@ -160,15 +180,34 @@ export function AiAssistButtons({
           ) : (
             <Sparkles className="size-3.5" />
           )}
-          Expliquer
+          {hasPdf ? "Expliquer le PDF" : "Expliquer"}
         </Button>
       </div>
 
+      {loading && loading !== "summarize" && hasPdf ? (
+        <p className="mt-2 text-xs text-muted-foreground">Lecture du PDF en cours…</p>
+      ) : null}
+
       {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
+      {source?.usedDocument ? (
+        <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-primary">
+          <FileText className="size-3.5" />
+          Réponse basée sur le contenu du PDF
+        </p>
+      ) : null}
+      {source?.notice ? (
+        <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-400">{source.notice}</p>
+      ) : null}
       {preview ? (
-        <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-border/50 bg-background/80 p-2 text-xs leading-relaxed whitespace-pre-wrap">
-          {preview}
-        </div>
+        previewIsMarkdown ? (
+          <div className="mt-2 max-h-[28rem] overflow-y-auto rounded-lg border border-border/50 bg-background/80 p-3">
+            <Markdown content={preview} className="text-sm" />
+          </div>
+        ) : (
+          <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-border/50 bg-background/80 p-2 text-xs leading-relaxed whitespace-pre-wrap">
+            {preview}
+          </div>
+        )
       ) : null}
       <p className="mt-2 text-[11px] text-muted-foreground">
         Nécessite une clé API (`GEMINI_API_KEY` recommandé, gratuit).

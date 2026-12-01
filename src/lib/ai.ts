@@ -7,18 +7,27 @@ export const aiAssistSchema = z.object({
   url: z.string().optional().default(""),
   notes: z.string().optional().default(""),
   categories: z.array(z.string()).optional().default([]),
+  /** Fichier de la ressource (PDF lu par l'IA si possible) */
+  filePath: z.string().optional().default(""),
+  mimeType: z.string().optional().default(""),
 });
+
+/** Document joint à la requête (PDF en base64). */
+export type AiAttachment = { mimeType: string; data: string };
 
 export type AiAssistInput = z.infer<typeof aiAssistSchema>;
 
-export type AiSuggestResult = {
+/** D'où l'IA a tiré sa réponse, affiché sous le résultat */
+export type AiSource = { usedDocument: boolean; notice?: string };
+
+export type AiSuggestResult = AiSource & {
   action: "suggest";
   categoryName: string | null;
   tags: string[];
   description: string;
 };
 
-export type AiTextResult = {
+export type AiTextResult = AiSource & {
   action: "summarize" | "explain";
   content: string;
 };
@@ -73,13 +82,13 @@ export function getAiDiagnostics() {
   };
 }
 
-function buildSystemPrompt(action: AiAssistInput["action"]) {
+function buildSystemPrompt(action: AiAssistInput["action"], withDocument: boolean) {
   const base =
     "Tu es un assistant expert en réseaux et télécoms (routing, switching, BGP, MPLS, 5G, fibre, CCNA/CCNP). Réponds toujours en français.";
 
   if (action === "suggest") {
     return `${base}
-À partir des infos d'une ressource, propose une catégorie, des tags et une description courte.
+${withDocument ? "Le document PDF de la ressource est joint : base-toi d'abord sur son contenu.\n" : ""}À partir des infos d'une ressource, propose une catégorie, des tags et une description courte.
 Réponds UNIQUEMENT avec un JSON valide de la forme:
 {"categoryName":"Nom ou null","tags":["tag1","tag2"],"description":"2-3 phrases max"}
 Si une liste de catégories est fournie, categoryName DOIT être l'une d'elles (ou null).
@@ -90,6 +99,18 @@ Les tags sont courts (1-3 mots), techniques, sans #.`;
     return `${base}
 Résume les notes personnelles en Markdown clair (titres courts, listes à puces, points clés).
 Ne invente pas de faits absents des notes.`;
+  }
+
+  if (withDocument) {
+    return `${base}
+Le document PDF de la ressource est joint. Lis-le et explique SON contenu de façon pédagogique (niveau étudiant).
+Structure en Markdown :
+- ## Idée principale (2-3 phrases)
+- ## Plan du document (sections dans l'ordre)
+- ## Notions et formules clés (formules en texte simple, ex: X(jω) = ∫ x(t)·e^(-jωt) dt)
+- ## Points à retenir / pièges fréquents
+- ## Pour s'entraîner (1-2 exercices ou pistes de lab si pertinent)
+Reste fidèle au document, n'invente pas ce qui n'y est pas. 350-600 mots.`;
   }
 
   return `${base}
@@ -140,14 +161,20 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * Appelle Gemini avec 2 tentatives par modèle (pause courte entre les deux),
  * puis bascule sur le modèle de secours si Google est saturé ou si le modèle n'existe plus.
  */
-async function callGeminiWithFallback(apiKey: string, model: string, system: string, user: string) {
+async function callGeminiWithFallback(
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+  attachment?: AiAttachment
+) {
   const models = [...new Set([model, GEMINI_FALLBACK_MODEL])];
   let lastError: unknown;
 
   for (const candidate of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        return await callGemini(apiKey, candidate, system, user);
+        return await callGemini(apiKey, candidate, system, user, attachment);
       } catch (error) {
         lastError = error;
         const modelGone = error instanceof GeminiError && error.status === 404;
@@ -166,7 +193,13 @@ async function callGeminiWithFallback(apiKey: string, model: string, system: str
   throw lastError instanceof Error ? lastError : new Error("Erreur Gemini");
 }
 
-async function callGemini(apiKey: string, model: string, system: string, user: string) {
+async function callGemini(
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+  attachment?: AiAttachment
+) {
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
     {
@@ -174,10 +207,20 @@ async function callGemini(apiKey: string, model: string, system: string, user: s
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
+        contents: [
+          {
+            role: "user",
+            parts: [
+              ...(attachment
+                ? [{ inlineData: { mimeType: attachment.mimeType, data: attachment.data } }]
+                : []),
+              { text: user },
+            ],
+          },
+        ],
         generationConfig: {
           temperature: 0.4,
-          maxOutputTokens: 1200,
+          maxOutputTokens: attachment ? 2500 : 1200,
         },
       }),
     }
@@ -244,7 +287,11 @@ function extractJsonObject(text: string) {
   };
 }
 
-export async function runAiAssist(input: AiAssistInput): Promise<AiAssistResult> {
+export async function runAiAssist(
+  input: AiAssistInput,
+  attachment?: AiAttachment,
+  notice?: string
+): Promise<AiAssistResult> {
   const config = getAiConfig();
   if (!config) {
     throw new Error(
@@ -252,12 +299,22 @@ export async function runAiAssist(input: AiAssistInput): Promise<AiAssistResult>
     );
   }
 
-  const system = buildSystemPrompt(input.action);
+  // Seul Gemini lit les PDF ; les API compatibles OpenAI reçoivent seulement le texte
+  const document = config.provider === "gemini" ? attachment : undefined;
+  const source: AiSource = {
+    usedDocument: Boolean(document),
+    notice:
+      attachment && !document
+        ? "Lecture du PDF disponible uniquement avec Gemini : réponse basée sur le titre et les notes."
+        : notice,
+  };
+
+  const system = buildSystemPrompt(input.action, Boolean(document));
   const user = buildUserPrompt(input);
 
   const text =
     config.provider === "gemini"
-      ? await callGeminiWithFallback(config.apiKey, config.model, system, user)
+      ? await callGeminiWithFallback(config.apiKey, config.model, system, user, document)
       : await callOpenAiCompatible(
           config.baseUrl,
           config.apiKey,
@@ -285,6 +342,7 @@ export async function runAiAssist(input: AiAssistInput): Promise<AiAssistResult>
     }
 
     return {
+      ...source,
       action: "suggest",
       categoryName,
       tags,
@@ -296,6 +354,7 @@ export async function runAiAssist(input: AiAssistInput): Promise<AiAssistResult>
   }
 
   return {
+    ...source,
     action: input.action,
     content: text,
   };

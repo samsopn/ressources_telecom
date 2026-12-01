@@ -319,6 +319,8 @@ export function ResourceFormDialog({
               description={form.description}
               url={form.url}
               notes={form.notes}
+              filePath={form.type === "FILE" ? form.filePath : null}
+              mimeType={form.mimeType}
               categoryNames={folderOptions.map((folder) => folder.name)}
               onApplySuggest={({ categoryName, tags, description }) => {
                 const matchedCategory = folderOptions.find(

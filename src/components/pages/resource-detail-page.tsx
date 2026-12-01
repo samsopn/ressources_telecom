@@ -176,6 +176,8 @@ export function ResourceDetailPageClient() {
               description={resource.description ?? ""}
               url={resource.url ?? undefined}
               notes={resource.notes ?? ""}
+              filePath={resource.type === "FILE" ? resource.filePath : null}
+              mimeType={resource.mimeType}
               categoryNames={categories.map((category) => category.name)}
               onApplySuggest={({ categoryName, tags, description }) => {
                 const matched = categories.find(
