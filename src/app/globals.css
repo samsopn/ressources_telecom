@@ -51,113 +51,93 @@
 }
 
 /*
- * Palette inspirée de Cisco
- *   Cisco Blue  #049FD9   Bleu nuit #0D274D   Midnight #07182D
- *   Cyan #00BCEB   Vert #6ABF4B   Orange #FBAB18   Rouge #CF2030
- * Le bleu des boutons est assombri (#0A75B0) pour un texte blanc lisible (contraste ≥ 4.5:1).
+ * Palette « Sombre élégant » : graphite + accent cyan (ambiance console réseau).
+ * Le mode clair reste disponible (bouton thème) avec les mêmes teintes.
  */
 :root {
-  --background: #f4f7fa;
-  --foreground: #13253b;
+  --background: #f6f7f9;
+  --foreground: #16191e;
   --card: #ffffff;
-  --card-foreground: #13253b;
+  --card-foreground: #16191e;
   --popover: #ffffff;
-  --popover-foreground: #13253b;
-  --primary: #0a75b0;
+  --popover-foreground: #16191e;
+  --primary: #0e7490;
   --primary-foreground: #ffffff;
-  --brand: #049fd9;
-  --brand-foreground: #ffffff;
-  --secondary: #e8eef4;
-  --secondary-foreground: #0d274d;
-  --muted: #edf1f5;
-  --muted-foreground: #5a6b7d;
-  --accent: #e1f2fa;
-  --accent-foreground: #0d274d;
-  --destructive: #cf2030;
-  --border: #d9e1ea;
-  --input: #cfd9e3;
-  --ring: #049fd9;
-  --chart-1: #049fd9;
-  --chart-2: #0d274d;
-  --chart-3: #6abf4b;
-  --chart-4: #fbab18;
-  --chart-5: #00bceb;
+  --brand: #06b6d4;
+  --brand-foreground: #0b0d10;
+  --secondary: #eef0f3;
+  --secondary-foreground: #16191e;
+  --muted: #eef0f3;
+  --muted-foreground: #5b6270;
+  --accent: #e3f6f9;
+  --accent-foreground: #0e3a45;
+  --destructive: #dc2626;
+  --border: #e2e5ea;
+  --input: #d6dae0;
+  --ring: #06b6d4;
+  --chart-1: #0891b2;
+  --chart-2: #7c3aed;
+  --chart-3: #16a34a;
+  --chart-4: #d97706;
+  --chart-5: #db2777;
   --radius: 0.625rem;
-  /* Volets clairs (arborescence de l'explorateur…) */
-  --sidebar: #edf2f7;
-  --sidebar-foreground: #13253b;
-  --sidebar-primary: #0a75b0;
+  --sidebar: #f1f3f5;
+  --sidebar-foreground: #16191e;
+  --sidebar-primary: #0e7490;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e1ebf3;
-  --sidebar-accent-foreground: #0d274d;
-  --sidebar-border: #d9e1ea;
-  --sidebar-ring: #049fd9;
-  /* Barre de navigation bleu nuit */
-  --nav: #0d274d;
-  --nav-hover: #16365f;
-  --nav-border: #1f4170;
-  --glow: rgb(4 159 217 / 0.28);
+  --sidebar-accent: #e6e9ed;
+  --sidebar-accent-foreground: #16191e;
+  --sidebar-border: #e2e5ea;
+  --sidebar-ring: #06b6d4;
+  /* Barre de navigation principale */
+  --nav: #f1f3f5;
+  --glow: rgb(6 182 212 / 0.22);
+  --halo: 6 182 212;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
-  --background: #07182d;
-  --foreground: #e6eef6;
-  --card: #0d2240;
-  --card-foreground: #e6eef6;
-  --popover: #0d2240;
-  --popover-foreground: #e6eef6;
-  --primary: #049fd9;
-  --primary-foreground: #07182d;
-  --brand: #00bceb;
-  --brand-foreground: #07182d;
-  --secondary: #14304f;
-  --secondary-foreground: #e6eef6;
-  --muted: #11294a;
-  --muted-foreground: #9db1c6;
-  --accent: #123a5e;
-  --accent-foreground: #e6eef6;
-  --destructive: #ef4b57;
-  --border: #1d3a5e;
-  --input: #22446b;
-  --ring: #049fd9;
-  --chart-1: #049fd9;
-  --chart-2: #00bceb;
-  --chart-3: #6abf4b;
-  --chart-4: #fbab18;
-  --chart-5: #8fa9c4;
-  --sidebar: #0a1e38;
-  --sidebar-foreground: #e6eef6;
-  --sidebar-primary: #049fd9;
-  --sidebar-primary-foreground: #07182d;
-  --sidebar-accent: #14304f;
-  --sidebar-accent-foreground: #e6eef6;
-  --sidebar-border: #1d3a5e;
-  --sidebar-ring: #049fd9;
-  --nav: #041021;
-  --nav-hover: #0f2747;
-  --nav-border: #16304f;
-  --glow: rgb(4 159 217 / 0.3);
+  --background: #16191e;
+  --foreground: #e6e8eb;
+  --card: #1c2026;
+  --card-foreground: #e6e8eb;
+  --popover: #1c2026;
+  --popover-foreground: #e6e8eb;
+  --primary: #22d3ee;
+  --primary-foreground: #0b0d10;
+  --brand: #06b6d4;
+  --brand-foreground: #0b0d10;
+  --secondary: #242931;
+  --secondary-foreground: #e6e8eb;
+  --muted: #21252b;
+  --muted-foreground: #9aa3ae;
+  --accent: #1d2a30;
+  --accent-foreground: #e6e8eb;
+  --destructive: #f05252;
+  --border: #2a2f37;
+  --input: #323843;
+  --ring: #22d3ee;
+  --chart-1: #22d3ee;
+  --chart-2: #a78bfa;
+  --chart-3: #4ade80;
+  --chart-4: #fbbf24;
+  --chart-5: #f472b6;
+  --sidebar: #111418;
+  --sidebar-foreground: #e6e8eb;
+  --sidebar-primary: #22d3ee;
+  --sidebar-primary-foreground: #0b0d10;
+  --sidebar-accent: #1d2127;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #23272e;
+  --sidebar-ring: #22d3ee;
+  --nav: #111418;
+  --glow: rgb(34 211 238 / 0.25);
 }
 
-/*
- * Navigation principale bleu nuit : on redéfinit localement les variables
- * pour que tous les composants enfants (liens, badges, textes atténués) s'adaptent.
- */
-.cisco-nav {
+/* Navigation principale : même teinte que la barre latérale, sans rupture de couleur */
+.app-nav {
   --sidebar: var(--nav);
-  --sidebar-foreground: #e6eef6;
-  --sidebar-accent: var(--nav-hover);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: var(--nav-border);
-  --foreground: #ffffff;
-  --muted-foreground: #9fb6cf;
-  --primary: #00bceb;
-  --primary-foreground: #07182d;
-  --secondary: #1a3c66;
-  --secondary-foreground: #d6e4f2;
-  --border: #2a4d7a;
   --background: var(--nav);
   color: var(--sidebar-foreground);
 }
@@ -401,10 +381,10 @@
     isolation: isolate;
     /* clip (et non hidden) : coupe les halos sans casser position: sticky */
     overflow: clip;
-    /* Fond sobre façon Cisco : un simple halo bleu très léger */
+    /* Halo cyan très léger */
     background-image:
-      radial-gradient(at 100% 0%, rgb(4 159 217 / 0.07) 0px, transparent 45%),
-      radial-gradient(at 0% 100%, rgb(13 39 77 / 0.05) 0px, transparent 50%);
+      radial-gradient(at 100% 0%, rgb(var(--halo) / 0.07) 0px, transparent 45%),
+      radial-gradient(at 0% 100%, rgb(var(--halo) / 0.04) 0px, transparent 50%);
   }
 
   .mesh-bg::before,
@@ -422,7 +402,7 @@
     height: 28rem;
     top: -8rem;
     left: -6rem;
-    background: rgb(4 159 217 / 0.08);
+    background: rgb(var(--halo) / 0.08);
     animation: drift 18s ease-in-out infinite;
   }
 
@@ -431,22 +411,22 @@
     height: 22rem;
     right: -4rem;
     bottom: -6rem;
-    background: rgb(0 188 235 / 0.06);
+    background: rgb(var(--halo) / 0.06);
     animation: float-slow 14s ease-in-out infinite;
   }
 
   .dark .mesh-bg {
     background-image:
-      radial-gradient(at 100% 0%, rgb(4 159 217 / 0.12) 0px, transparent 45%),
-      radial-gradient(at 0% 100%, rgb(0 188 235 / 0.06) 0px, transparent 50%);
+      radial-gradient(at 100% 0%, rgb(var(--halo) / 0.12) 0px, transparent 45%),
+      radial-gradient(at 0% 100%, rgb(var(--halo) / 0.06) 0px, transparent 50%);
   }
 
   .dark .mesh-bg::before {
-    background: rgb(4 159 217 / 0.1);
+    background: rgb(var(--halo) / 0.1);
   }
 
   .dark .mesh-bg::after {
-    background: rgb(0 188 235 / 0.06);
+    background: rgb(var(--halo) / 0.06);
   }
 
   .glass-card {

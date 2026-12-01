@@ -255,7 +255,7 @@ export function AppSidebar() {
   return (
     <aside
       className={cn(
-        "cisco-nav flex h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300",
+        "app-nav flex h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300",
         collapsed ? "w-[68px]" : "w-64"
       )}
     >
