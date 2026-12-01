@@ -39,8 +39,8 @@ async function fetchRelated(id: string) {
 }
 
 async function fetchCategories() {
-  const response = await fetch("/api/categories");
-  if (!response.ok) throw new Error("Impossible de charger les catégories");
+  const response = await fetch("/api/folders");
+  if (!response.ok) throw new Error("Impossible de charger les dossiers");
   return response.json() as Promise<{ id: string; name: string }[]>;
 }
 
@@ -61,7 +61,7 @@ export function ResourceDetailPageClient() {
   });
 
   const { data: categories = [] } = useQuery({
-    queryKey: ["categories"],
+    queryKey: ["folders"],
     queryFn: fetchCategories,
   });
 
@@ -80,6 +80,8 @@ export function ResourceDetailPageClient() {
       queryClient.invalidateQueries({ queryKey: ["resources"] });
       queryClient.invalidateQueries({ queryKey: ["tags"] });
       queryClient.invalidateQueries({ queryKey: ["categories"] });
+      queryClient.invalidateQueries({ queryKey: ["folders"] });
+      queryClient.invalidateQueries({ queryKey: ["explorer"] });
     },
   });
 
@@ -99,9 +101,17 @@ export function ResourceDetailPageClient() {
       <AppHeader title={resource.title} description="Fiche détaillée de la ressource" />
 
       <div className="mx-auto max-w-4xl space-y-6 px-6 py-6">
-        <Button variant="outline" size="sm" render={<Link href="/resources" />}>
+        <Button
+          variant="outline"
+          size="sm"
+          render={
+            <Link
+              href={resource.categoryId ? `/explorer?folder=${resource.categoryId}` : "/explorer"}
+            />
+          }
+        >
           <ArrowLeft data-icon="inline-start" />
-          Retour
+          {resource.category ? `Retour à « ${resource.category.name} »` : "Retour à l'explorateur"}
         </Button>
 
         <Card className="glass-card">

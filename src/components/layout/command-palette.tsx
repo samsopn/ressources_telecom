@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Link2, Plus, Search } from "lucide-react";
+import { FileText, FolderTree, Link2, Plus, Search } from "lucide-react";
 import {
   Command,
   CommandDialog,
@@ -74,9 +74,13 @@ export function CommandPalette({ open, onOpenChange, onAddResource }: CommandPal
             <Plus />
             Nouvelle ressource
           </CommandItem>
+          <CommandItem onSelect={() => navigate("/explorer")}>
+            <FolderTree />
+            Explorateur
+          </CommandItem>
           <CommandItem onSelect={() => navigate("/resources")}>
             <Search />
-            Toutes les ressources
+            Recherche avancée
           </CommandItem>
         </CommandGroup>
 

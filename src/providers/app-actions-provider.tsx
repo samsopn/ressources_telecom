@@ -10,6 +10,8 @@ type AppActionsContextValue = {
   openCommandPalette: () => void;
   focusSearch: () => void;
   registerSearchRef: (ref: HTMLInputElement | null) => void;
+  /** Dossier proposé par défaut à la création (dossier ouvert dans l'explorateur). */
+  setDefaultFolderId: (id: string | null) => void;
 };
 
 const AppActionsContext = createContext<AppActionsContextValue | null>(null);
@@ -26,6 +28,7 @@ export function AppActionsProvider({ children }: { children: React.ReactNode }) 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [searchRef, setSearchRef] = useState<HTMLInputElement | null>(null);
+  const [defaultFolderId, setDefaultFolderId] = useState<string | null>(null);
 
   const openAddResource = useCallback(() => setDialogOpen(true), []);
   const openCommandPalette = useCallback(() => setCommandOpen(true), []);
@@ -49,10 +52,15 @@ export function AppActionsProvider({ children }: { children: React.ReactNode }) 
         openCommandPalette,
         focusSearch,
         registerSearchRef: setSearchRef,
+        setDefaultFolderId,
       }}
     >
       {children}
-      <ResourceFormDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+      <ResourceFormDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        defaultCategoryId={defaultFolderId}
+      />
       <CommandPalette
         open={commandOpen}
         onOpenChange={setCommandOpen}

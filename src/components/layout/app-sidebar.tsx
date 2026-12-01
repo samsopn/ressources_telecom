@@ -7,7 +7,7 @@ import {
   ChevronDown,
   Clock,
   FolderKanban,
-  FolderOpen,
+  FolderTree,
   LayoutDashboard,
   Library,
   Network,
@@ -18,25 +18,18 @@ import {
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { getCategoryIcon } from "@/lib/category-icons";
 import { useSidebar } from "@/providers/sidebar-provider";
-import type { CategoryWithCount, CollectionWithCount, TagWithCount } from "@/lib/types";
+import type { CollectionWithCount, TagWithCount } from "@/lib/types";
 
 const mainNav = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/resources", label: "Ressources", icon: Library },
-  { href: "/resources?favorite=true", label: "Favoris", icon: Star },
+  { href: "/explorer", label: "Explorateur", icon: FolderTree },
+  { href: "/explorer?view=favorites", label: "Favoris", icon: Star },
   { href: "/collections", label: "Collections", icon: FolderKanban },
   { href: "/history", label: "Historique", icon: Clock },
-  { href: "/categories", label: "Catégories", icon: FolderOpen },
+  { href: "/resources", label: "Recherche avancée", icon: Library },
   { href: "/settings", label: "Paramètres", icon: Settings },
 ];
-
-async function fetchCategories() {
-  const response = await fetch("/api/categories");
-  if (!response.ok) throw new Error("Impossible de charger les catégories");
-  return response.json() as Promise<CategoryWithCount[]>;
-}
 
 async function fetchTags() {
   const response = await fetch("/api/tags");
@@ -100,16 +93,9 @@ type SidebarNavProps = {
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const activeCategoryId = searchParams.get("categoryId");
   const activeTag = searchParams.get("tag");
-  const [categoriesOpen, setCategoriesOpen] = useState(!collapsed);
   const [collectionsOpen, setCollectionsOpen] = useState(!collapsed);
   const [tagsOpen, setTagsOpen] = useState(false);
-
-  const { data: categories = [] } = useQuery({
-    queryKey: ["categories"],
-    queryFn: fetchCategories,
-  });
 
   const { data: collections = [] } = useQuery({
     queryKey: ["collections"],
@@ -123,8 +109,11 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
 
   function isNavActive(href: string) {
     if (href === "/") return pathname === "/";
-    if (href.includes("favorite=true")) {
-      return pathname === "/resources" && searchParams.get("favorite") === "true";
+    if (href === "/explorer?view=favorites") {
+      return pathname === "/explorer" && searchParams.get("view") === "favorites";
+    }
+    if (href === "/explorer") {
+      return pathname === "/explorer" && searchParams.get("view") !== "favorites";
     }
     if (href === "/resources") {
       return (
@@ -159,55 +148,6 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
 
       {!collapsed ? (
         <>
-          <div>
-            <button
-              type="button"
-              onClick={() => setCategoriesOpen((open) => !open)}
-              className="mb-2 flex w-full items-center justify-between px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
-            >
-              <span>Catégories</span>
-              <ChevronDown
-                className={cn(
-                  "size-3.5 transition-transform duration-200",
-                  categoriesOpen ? "rotate-0" : "-rotate-90"
-                )}
-              />
-            </button>
-            {categoriesOpen ? (
-              <div className="space-y-0.5">
-                {categories.map((category) => {
-                  const Icon = getCategoryIcon(category.icon);
-                  const isActive =
-                    pathname === "/resources" && activeCategoryId === category.id;
-                  return (
-                    <Link
-                      key={category.id}
-                      href={`/resources?categoryId=${category.id}`}
-                      onClick={onNavigate}
-                      className={cn(
-                        "group flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
-                        isActive
-                          ? "bg-primary/10 text-primary"
-                          : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                      )}
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Icon
-                          className="size-3.5 shrink-0"
-                          style={{ color: isActive ? undefined : (category.color ?? undefined) }}
-                        />
-                        <span className="truncate">{category.name}</span>
-                      </span>
-                      <Badge variant="secondary" className="shrink-0 text-[10px] tabular-nums">
-                        {category._count.resources}
-                      </Badge>
-                    </Link>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
-
           <div>
             <button
               type="button"

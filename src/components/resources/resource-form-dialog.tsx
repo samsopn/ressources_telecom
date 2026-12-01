@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileDropZone } from "@/components/resources/file-drop-zone";
 import { NotesEditor } from "@/components/resources/notes-editor";
@@ -24,12 +24,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { CategoryWithCount, ResourceWithRelations } from "@/lib/types";
+import type { ResourceWithRelations } from "@/lib/types";
+import { buildFolderIndex, fetchFolders, getFolderPath } from "@/lib/folders";
 
 type ResourceFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   resource?: ResourceWithRelations | null;
+  /** Dossier présélectionné pour une nouvelle ressource */
+  defaultCategoryId?: string | null;
 };
 
 type FormState = {
@@ -60,22 +63,35 @@ const emptyForm: FormState = {
   mimeType: "",
 };
 
-async function fetchCategories() {
-  const response = await fetch("/api/categories");
-  if (!response.ok) throw new Error("Impossible de charger les catégories");
-  return response.json() as Promise<CategoryWithCount[]>;
-}
-
-export function ResourceFormDialog({ open, onOpenChange, resource }: ResourceFormDialogProps) {
+export function ResourceFormDialog({
+  open,
+  onOpenChange,
+  resource,
+  defaultCategoryId,
+}: ResourceFormDialogProps) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(emptyForm);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: categories = [] } = useQuery({
-    queryKey: ["categories"],
-    queryFn: fetchCategories,
+  const { data: folders = [] } = useQuery({
+    queryKey: ["folders"],
+    queryFn: fetchFolders,
   });
+
+  // Options « Dossier » avec chemin complet (Réseau › Routage › BGP)
+  const folderOptions = useMemo(() => {
+    const index = buildFolderIndex(folders);
+    return folders
+      .map((folder) => ({
+        id: folder.id,
+        name: folder.name,
+        label: getFolderPath(index, folder.id)
+          .map((item) => item.name)
+          .join(" › "),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, "fr", { sensitivity: "base" }));
+  }, [folders]);
 
   useEffect(() => {
     if (!open) return;
@@ -95,10 +111,10 @@ export function ResourceFormDialog({ open, onOpenChange, resource }: ResourceFor
         mimeType: resource.mimeType ?? "",
       });
     } else {
-      setForm(emptyForm);
+      setForm({ ...emptyForm, categoryId: defaultCategoryId ?? "" });
     }
     setError(null);
-  }, [open, resource]);
+  }, [open, resource, defaultCategoryId]);
 
   const saveResource = useMutation({
     mutationFn: async () => {
@@ -148,6 +164,8 @@ export function ResourceFormDialog({ open, onOpenChange, resource }: ResourceFor
       queryClient.invalidateQueries({ queryKey: ["resources"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
       queryClient.invalidateQueries({ queryKey: ["categories"] });
+      queryClient.invalidateQueries({ queryKey: ["folders"] });
+      queryClient.invalidateQueries({ queryKey: ["explorer"] });
       queryClient.invalidateQueries({ queryKey: ["tags"] });
       queryClient.invalidateQueries({ queryKey: ["collections"] });
       queryClient.invalidateQueries({ queryKey: ["history"] });
@@ -237,7 +255,7 @@ export function ResourceFormDialog({ open, onOpenChange, resource }: ResourceFor
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="categoryId">Catégorie</Label>
+                <Label htmlFor="categoryId">Dossier</Label>
                 <select
                   id="categoryId"
                   value={form.categoryId}
@@ -246,10 +264,10 @@ export function ResourceFormDialog({ open, onOpenChange, resource }: ResourceFor
                   }
                   className="flex h-9 w-full rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
                 >
-                  <option value="">Choisir une catégorie</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
+                  <option value="">Racine (aucun dossier)</option>
+                  {folderOptions.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.label}
                     </option>
                   ))}
                 </select>
@@ -301,11 +319,11 @@ export function ResourceFormDialog({ open, onOpenChange, resource }: ResourceFor
               description={form.description}
               url={form.url}
               notes={form.notes}
-              categoryNames={categories.map((category) => category.name)}
+              categoryNames={folderOptions.map((folder) => folder.name)}
               onApplySuggest={({ categoryName, tags, description }) => {
-                const matchedCategory = categories.find(
-                  (category) =>
-                    category.name.toLowerCase() ===
+                const matchedCategory = folderOptions.find(
+                  (folder) =>
+                    folder.name.toLowerCase() ===
                     (categoryName ?? "").toLowerCase()
                 );
                 setForm((current) => ({
