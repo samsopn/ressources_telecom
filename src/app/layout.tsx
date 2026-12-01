@@ -20,7 +20,8 @@ export const metadata: Metadata = {
   title: "Ressources Telecom",
   description: "Hub personnel pour centraliser tes ressources réseau et télécom",
   icons: {
-    icon: "/icon.svg",
+    icon: "/logo.png",
+    apple: "/logo.png",
   },
 };
 

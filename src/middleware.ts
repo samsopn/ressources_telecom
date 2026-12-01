@@ -12,7 +12,8 @@ export default auth((req) => {
   const isPublic =
     PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
     pathname === "/favicon.ico" ||
-    pathname === "/icon.svg";
+    pathname === "/icon.svg" ||
+    pathname === "/logo.png";
 
   if (!isLoggedIn && !isPublic) {
     if (pathname.startsWith("/api/")) {

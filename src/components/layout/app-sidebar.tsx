@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   LayoutDashboard,
   Library,
-  Network,
   Settings,
   Star,
   Tag as TagIcon,
@@ -261,9 +260,12 @@ export function AppSidebar() {
     >
       <div className="shrink-0 border-b border-sidebar-border px-4 py-5">
         <div className={cn("flex items-center gap-3", collapsed && "justify-center")}>
-          <div className="logo-pulse flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-brand text-primary-foreground shadow-md shadow-primary/20">
-            <Network className="size-4" />
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt="Ressources Telecom"
+            className="size-9 shrink-0 rounded-lg object-cover ring-1 ring-sidebar-border"
+          />
           {!collapsed ? (
             <div className="min-w-0 animate-fade-in">
               <p className="truncate font-heading text-sm font-semibold">Ressources Telecom</p>
