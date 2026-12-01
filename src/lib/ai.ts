@@ -31,7 +31,9 @@ function getAiConfig() {
     return {
       provider: "gemini" as const,
       apiKey: geminiKey,
-      model: process.env.AI_MODEL?.trim() || "gemini-2.0-flash",
+      // Alias maintenu par Google : pointe toujours vers le Flash le plus récent
+      // (évite les erreurs quand un modèle versionné est retiré).
+      model: process.env.AI_MODEL?.trim() || "gemini-flash-latest",
     };
   }
 

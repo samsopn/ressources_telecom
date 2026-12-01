@@ -195,7 +195,7 @@ L’app propose **tags/catégorie**, **résumé de notes** et **explication péd
 1. Crée une clé gratuite Gemini : https://aistudio.google.com/apikey  
 2. Vercel → **Settings → Environment Variables** :
    - `GEMINI_API_KEY` = ta clé
-   - (optionnel) `AI_MODEL` = `gemini-2.0-flash`
+   - (optionnel) `AI_MODEL` = `gemini-flash-latest` (défaut ; ou un modèle précis comme `gemini-3.8-flash`)
 3. **Redeploy**
 4. Ouvre une ressource → bloc **Assistant IA**, ou le formulaire Ajouter/Modifier
 
