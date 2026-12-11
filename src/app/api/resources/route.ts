@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { resourceSchema } from "@/lib/validations";
 import { Prisma, ResourceType } from "@/generated/prisma/client";
@@ -11,23 +12,38 @@ const resourceInclude = {
   tags: { include: { tag: true } },
 } satisfies Prisma.ResourceInclude;
 
+/** Entier positif borné ; valeur par défaut si le paramètre est absent ou invalide. */
+function intParam(value: string | null, fallback: number, max: number) {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
+
+/** Date « AAAA-MM-JJ » valide, sinon null (une date invalide faisait planter Prisma). */
+function dateParam(value: string | null, endOfDay = false) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(endOfDay ? `${value}T23:59:59.999Z` : `${value}T00:00:00.000Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
   const { searchParams } = request.nextUrl;
   const q = searchParams.get("q")?.trim();
   const categoryId = searchParams.get("categoryId");
-  const type = searchParams.get("type") as ResourceType | null;
+  const rawType = searchParams.get("type");
+  const type: ResourceType | null = rawType === "LINK" || rawType === "FILE" ? rawType : null;
   const favorite = searchParams.get("favorite");
   const tag = searchParams.get("tag");
   const tags = searchParams.getAll("tags").flatMap((value) => value.split(",")).map((t) => t.trim()).filter(Boolean);
   const collectionId = searchParams.get("collectionId");
   const recent = searchParams.get("recent");
-  const dateFrom = searchParams.get("dateFrom");
-  const dateTo = searchParams.get("dateTo");
+  const dateFrom = dateParam(searchParams.get("dateFrom"));
+  const dateTo = dateParam(searchParams.get("dateTo"), true);
   const uncategorized = searchParams.get("uncategorized");
-  const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-  const limit = Math.min(100, Math.max(1, Number(searchParams.get("limit") ?? 12)));
+  const page = intParam(searchParams.get("page"), 1, 10_000);
+  // 500 max : la page collection charge toutes les ressources pour son sélecteur
+  const limit = intParam(searchParams.get("limit"), 12, 500);
 
   const tagFilters = [...new Set([...(tag ? [tag] : []), ...tags])];
 
@@ -59,8 +75,8 @@ export async function GET(request: NextRequest) {
     ...(dateFrom || dateTo
       ? {
           createdAt: {
-            ...(dateFrom ? { gte: new Date(dateFrom) } : {}),
-            ...(dateTo ? { lte: new Date(`${dateTo}T23:59:59.999Z`) } : {}),
+            ...(dateFrom ? { gte: dateFrom } : {}),
+            ...(dateTo ? { lte: dateTo } : {}),
           },
         }
       : {}),
@@ -126,14 +142,14 @@ export async function POST(request: NextRequest) {
     const resource = await prisma.resource.create({
       data: {
         title: data.title,
-        description: data.description,
+        description: data.description || null,
         type: data.type,
         url: data.type === "LINK" ? data.url || null : null,
         filePath: data.type === "FILE" ? data.filePath || null : null,
         fileName: data.type === "FILE" ? data.fileName || null : null,
         fileSize: data.type === "FILE" ? data.fileSize || null : null,
         mimeType: data.type === "FILE" ? data.mimeType || null : null,
-        notes: data.notes,
+        notes: data.notes || null,
         isFavorite: data.isFavorite ?? false,
         categoryId: data.categoryId || null,
         userId: user.id,
@@ -146,8 +162,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(resource, { status: 201 });
   } catch (error) {
-    if (error instanceof Error && "issues" in error) {
-      return NextResponse.json({ error: "Données invalides" }, { status: 400 });
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: error.issues[0]?.message ?? "Données invalides" },
+        { status: 400 }
+      );
     }
     return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
   }

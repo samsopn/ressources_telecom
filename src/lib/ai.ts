@@ -217,10 +217,11 @@ async function callGemini(
   }));
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // Clé en en-tête plutôt que dans l'URL (qui finit dans les logs)
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents,
@@ -232,7 +233,7 @@ async function callGemini(
     }
   );
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
   if (!response.ok) {
     throw new GeminiError(data?.error?.message || "Erreur Gemini", response.status);
   }
@@ -265,9 +266,9 @@ async function callOpenAiCompatible(
     }),
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(data?.error?.message || "Erreur API IA");
+    throw new Error(data?.error?.message || `Erreur API IA (${response.status})`);
   }
 
   const text = data?.choices?.[0]?.message?.content;
@@ -378,7 +379,8 @@ export const aiChatSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().trim().min(1).max(8000),
+        // Large : les réponses de l'IA (jusqu'à ~3000 tokens) sont renvoyées dans l'historique
+        content: z.string().trim().min(1).max(30_000),
       })
     )
     .min(1)

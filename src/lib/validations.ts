@@ -1,10 +1,25 @@
 import { z } from "zod";
 
+/** Seuls les liens web sont acceptés (pas de javascript:, data:, file:…). */
+export function isHttpUrl(value: string) {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export const httpUrlSchema = z
+  .string()
+  .trim()
+  .refine(isHttpUrl, "URL invalide (http:// ou https:// attendu)");
+
 export const resourceSchema = z.object({
-  title: z.string().min(1, "Le titre est requis"),
+  title: z.string().trim().min(1, "Le titre est requis").max(191, "Titre trop long"),
   description: z.string().optional(),
   type: z.enum(["LINK", "FILE"]),
-  url: z.string().url("URL invalide").optional().or(z.literal("")),
+  url: httpUrlSchema.optional().or(z.literal("")),
   filePath: z.string().optional(),
   fileName: z.string().optional(),
   fileSize: z.number().optional(),
@@ -12,12 +27,13 @@ export const resourceSchema = z.object({
   notes: z.string().optional(),
   isFavorite: z.boolean().optional(),
   categoryId: z.string().optional().nullable(),
-  tagNames: z.array(z.string()).optional(),
+  tagNames: z.array(z.string().max(100, "Tag trop long")).max(50, "Trop de tags").optional(),
 });
 
 export const categorySchema = z.object({
-  name: z.string().min(1, "Le nom est requis"),
-  slug: z.string().min(1, "Le slug est requis"),
+  name: z.string().trim().min(1, "Le nom est requis").max(191, "Nom trop long"),
+  // Optionnel : le serveur génère toujours un slug unique (repli si le nom n'a que des symboles)
+  slug: z.string().optional(),
   icon: z.string().optional(),
   color: z.string().optional(),
   description: z.string().optional(),
@@ -25,8 +41,9 @@ export const categorySchema = z.object({
 });
 
 export const collectionSchema = z.object({
-  name: z.string().min(1, "Le nom est requis"),
-  slug: z.string().min(1, "Le slug est requis"),
+  name: z.string().trim().min(1, "Le nom est requis").max(191, "Nom trop long"),
+  // Optionnel : le serveur génère toujours un slug unique (repli si le nom n'a que des symboles)
+  slug: z.string().optional(),
   description: z.string().optional(),
   color: z.string().optional(),
   icon: z.string().optional(),

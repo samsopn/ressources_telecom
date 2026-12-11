@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getCurrentUser, unauthorized } from "@/lib/session";
 import { syncUserTags } from "@/lib/tags";
 import { canAttachFile } from "@/lib/file-access";
+import { isHttpUrl } from "@/lib/validations";
 
 const importSchema = z.object({
   version: z.number().optional(),
@@ -131,7 +132,8 @@ export async function POST(request: NextRequest) {
             title: resource.title,
             description: resource.description,
             type: resource.type,
-            url: resource.url,
+            // Seuls les liens web sont gardés (pas de javascript:, data:…)
+            url: resource.url && isHttpUrl(resource.url) ? resource.url : null,
             filePath,
             fileName: resource.fileName,
             fileSize: resource.fileSize,

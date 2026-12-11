@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BookOpen, FileText, Layers, Link2, Plus, Star, Trash2 } from "lucide-react";
+import { BookOpen, FileText, Layers, Link2, Star, Trash2 } from "lucide-react";
 import { AppHeader } from "@/components/layout/app-header";
 import { ResourceCard } from "@/components/resources/resource-card";
 import { ResourceFormDialog } from "@/components/resources/resource-form-dialog";

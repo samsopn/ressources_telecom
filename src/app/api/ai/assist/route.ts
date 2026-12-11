@@ -36,8 +36,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json();
-    const parsed = aiAssistSchema.safeParse(body);
+    const parsed = aiAssistSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ error: "Requête IA invalide" }, { status: 400 });
     }

@@ -9,14 +9,18 @@ Hub personnel pour centraliser tes ressources **réseau & télécom** : liens we
 ## 1. Connexion
 
 1. Ouvre l’URL de l’application
-2. Saisis ton **identifiant** et ton **mot de passe**
+2. Saisis ton **email** et ton **mot de passe**
 3. Clique **Se connecter**
 
 Tu arrives sur le **Dashboard**.
 
 Pour te déconnecter : icône **déconnexion** en haut à droite.
 
-> Les identifiants sont ceux configurés dans Vercel (`AUTH_USERNAME` / `AUTH_PASSWORD`), pas ceux de TiDB ni de Google.
+> Pas de compte ? Demande à l’administrateur : il en crée un depuis **Comptes**. Il n’y a pas d’inscription publique.
+> Toute première utilisation : la page de connexion propose **Première installation** (`/setup`) pour créer le compte administrateur.
+
+Chaque compte a **ses propres** dossiers, ressources, tags et collections : personne ne voit les données des autres.
+Changer ton nom ou ton mot de passe : **Paramètres → Mon compte**.
 
 ---
 
@@ -25,14 +29,16 @@ Pour te déconnecter : icône **déconnexion** en haut à droite.
 | Page | À quoi ça sert |
 |------|----------------|
 | **Dashboard** | Stats (total, favoris, liens, fichiers) + ressources récentes |
-| **Ressources** | Liste complète, recherche, filtres, pagination |
+| **Explorateur** | Dossiers et sous-dossiers façon explorateur Windows (glisser-déposer, clic droit, renommer, déplacer) |
 | **Favoris** | Ressources marquées d’une étoile |
+| **Assistant IA** | Tuteur réseaux & télécoms (questions libres) |
 | **Collections** | Parcours thématiques (ex. « Prépa CCNA ») |
 | **Historique** | Dernières ressources ouvertes |
-| **Catégories** | Créer / modifier / supprimer des catégories |
-| **Paramètres** | Export / import JSON + rappels raccourcis |
+| **Recherche avancée** | Liste complète, recherche, filtres, actions groupées, pagination |
+| **Paramètres** | Mon compte + export / import JSON |
+| **Comptes** | (administrateurs) Créer, modifier, supprimer des comptes |
 
-La **sidebar** (à gauche) donne aussi accès aux catégories, collections et tags. Sur mobile : bouton menu (☰).
+La **sidebar** (à gauche) donne aussi accès aux collections et aux tags. Sur mobile : bouton menu (☰).
 
 ---
 
@@ -66,9 +72,9 @@ La **sidebar** (à gauche) donne aussi accès aux catégories, collections et ta
 4. **Enregistrer**
 
 **Limites importantes :**
-- Taille max ≈ **4,5 Mo** (limite Vercel)
+- Taille max **50 Mo** (envoi direct vers Vercel Blob)
 - Formats : PDF, configs, docs, images…
-- Au-delà de 4,5 Mo → utilise **LINK + Google Drive**
+- Au-delà de 50 Mo → utilise **LINK + Google Drive**
 
 ---
 
@@ -205,7 +211,7 @@ Télécharge un fichier JSON avec catégories, tags, ressources, collections.
 
 1. Tu trouves un cours, un labo, un PDF utile  
 2. Si PDF volumineux → Google Drive → lien  
-3. Si fichier léger (< 4,5 Mo) → upload **FILE** depuis le PC  
+3. Si fichier léger (< 50 Mo) → upload **FILE** depuis le PC  
 4. Tu classes : catégorie + tags + notes  
 5. Tu ranges dans une **collection** si c’est un parcours  
 6. Tu retrouves plus tard avec `Ctrl+K` ou la sidebar  
@@ -217,8 +223,8 @@ Télécharge un fichier JSON avec catégories, tags, ressources, collections.
 
 | À éviter | Pourquoi |
 |----------|----------|
-| Liens `file:///C:/...` | Bloqués par le navigateur depuis un site web |
-| Upload FILE > 4,5 Mo | Limite Vercel → utiliser Drive |
+| Liens `file:///C:/...` | Refusés : seuls les liens `http://` ou `https://` sont acceptés |
+| Upload FILE > 50 Mo | Limite de l’app → utiliser Drive |
 | Type FILE sans Blob configuré | Échec d’upload |
 | Réimport JSON en boucle | Doublons |
 | Titres vagues (`doc1`, `pdf`) | Impossible à retrouver |
@@ -229,8 +235,8 @@ Télécharge un fichier JSON avec catégories, tags, ressources, collections.
 
 | Problème | Solution |
 |----------|----------|
-| Impossible de se connecter | Vérifier identifiant / mot de passe Vercel |
-| Upload échoue | Fichier < 4,5 Mo ; type FILE ; Blob Public configuré |
+| Impossible de se connecter | Vérifier email / mot de passe ; sinon l’admin le réinitialise dans **Comptes** |
+| Upload échoue | Fichier < 50 Mo ; type FILE ; Blob Public configuré |
 | Catégorie illisible | Rafraîchir (Ctrl+F5) après le dernier déploiement |
 | Ressource introuvable | `Ctrl+K` ou filtre tag/catégorie |
 | Fichier Drive inaccessible | Vérifier le partage « toute personne avec le lien » |
@@ -240,7 +246,7 @@ Diagnostic technique upload (admin) :
 
 ---
 
-## 19. Fonctionnalités avancées
+## 18. Fonctionnalités avancées
 
 ### Notes Markdown
 Dans le formulaire ressource, édite tes notes en Markdown puis bascule en **Aperçu**.  

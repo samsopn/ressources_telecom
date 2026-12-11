@@ -6,6 +6,7 @@ const { auth } = NextAuth(authConfig);
 
 const PUBLIC_PREFIXES = ["/login", "/setup", "/api/auth", "/api/setup", "/_next"];
 
+// Next 16 : « proxy » remplace « middleware » (même rôle : contrôle d'accès avant chaque requête)
 export default auth((req) => {
   const { pathname } = req.nextUrl;
   const isLoggedIn = Boolean(req.auth?.user?.id);

@@ -11,8 +11,9 @@ export function getResourceOpenHref(resource: {
   url?: string | null;
   filePath?: string | null;
 }) {
-  if (resource.type === "LINK" && resource.url) {
-    return resource.url;
+  if (resource.type === "LINK") {
+    // Défense en profondeur : jamais de lien javascript:/data: ouvrable
+    return resource.url && /^https?:\/\//i.test(resource.url) ? resource.url : "#";
   }
 
   const filePath = resource.filePath;

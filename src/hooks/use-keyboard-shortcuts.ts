@@ -10,20 +10,30 @@ type KeyboardShortcutsProps = {
 export function useKeyboardShortcuts({ onSearch, onAdd }: KeyboardShortcutsProps) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      const target = event.target as HTMLElement;
-      const isInput =
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable;
-
-      if (isInput) return;
-
-      if ((event.ctrlKey || event.metaKey) && event.key === "k") {
+      // Ctrl+K fonctionne partout, même depuis un champ de saisie
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         onSearch?.();
+        return;
       }
 
-      if (event.key === "n" && !event.ctrlKey && !event.metaKey) {
+      const target = event.target as HTMLElement | null;
+      const isInput =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "SELECT" ||
+        Boolean(target?.isContentEditable);
+      if (isInput) return;
+
+      // « N » seul (pas Ctrl+N, Alt+N…), et pas pendant une fenêtre ouverte
+      const dialogOpen = Boolean(document.querySelector('[role="dialog"]'));
+      if (
+        event.key.toLowerCase() === "n" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !dialogOpen
+      ) {
         event.preventDefault();
         onAdd?.();
       }

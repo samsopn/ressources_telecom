@@ -2,7 +2,7 @@ import type { NextAuthConfig } from "next-auth";
 
 /**
  * Configuration partagée, sans accès base de données :
- * utilisable par le middleware (proxy) comme par le serveur.
+ * utilisable par le proxy (src/proxy.ts) comme par le serveur.
  */
 export const authConfig = {
   trustHost: true,

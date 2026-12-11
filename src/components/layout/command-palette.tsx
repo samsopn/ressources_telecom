@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, FolderTree, Link2, MessagesSquare, Plus, Search } from "lucide-react";
@@ -39,19 +39,21 @@ export function CommandPalette({ open, onOpenChange, onAddResource }: CommandPal
     enabled: open,
   });
 
-  useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
+  // La recherche repart de zéro à chaque fermeture
+  function handleOpenChange(next: boolean) {
+    if (!next) setQuery("");
+    onOpenChange(next);
+  }
 
   function navigate(path: string) {
-    onOpenChange(false);
+    handleOpenChange(false);
     router.push(path);
   }
 
   return (
     <CommandDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       title="Recherche globale"
       description="Trouve une ressource ou une action"
     >
@@ -67,7 +69,7 @@ export function CommandPalette({ open, onOpenChange, onAddResource }: CommandPal
         <CommandGroup heading="Actions">
           <CommandItem
             onSelect={() => {
-              onOpenChange(false);
+              handleOpenChange(false);
               onAddResource();
             }}
           >

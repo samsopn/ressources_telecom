@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useState, useSyncExternalStore } from "react";
 
 type SidebarContextValue = {
   collapsed: boolean;
@@ -11,25 +11,46 @@ type SidebarContextValue = {
 
 const SidebarContext = createContext<SidebarContextValue | null>(null);
 
-export function SidebarProvider({ children }: { children: React.ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+/* Préférence « barre réduite » rangée dans le localStorage */
+const STORAGE_KEY = "sidebar-collapsed";
+const listeners = new Set<() => void>();
 
-  useEffect(() => {
-    const stored = localStorage.getItem("sidebar-collapsed");
-    if (stored === "true") setCollapsed(true);
-  }, []);
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  window.addEventListener("storage", listener); // autres onglets
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
 
-  function handleSetCollapsed(value: boolean) {
-    setCollapsed(value);
-    localStorage.setItem("sidebar-collapsed", String(value));
+function readCollapsed() {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) === "true";
+  } catch {
+    return false;
   }
+}
+
+function writeCollapsed(value: boolean) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, String(value));
+  } catch {
+    /* stockage indisponible (navigation privée…) */
+  }
+  for (const listener of listeners) listener();
+}
+
+export function SidebarProvider({ children }: { children: React.ReactNode }) {
+  // Côté serveur : barre dépliée ; le navigateur applique ensuite la préférence
+  const collapsed = useSyncExternalStore(subscribe, readCollapsed, () => false);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
     <SidebarContext.Provider
       value={{
         collapsed,
-        setCollapsed: handleSetCollapsed,
+        setCollapsed: writeCollapsed,
         mobileOpen,
         setMobileOpen,
       }}

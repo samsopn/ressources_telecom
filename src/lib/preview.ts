@@ -10,7 +10,8 @@ export function getPreviewEmbedUrl(resource: {
       ? resource.url
       : resource.filePath;
 
-  if (!href || href === "#") return null;
+  // Uniquement nos fichiers (/uploads) ou des liens web
+  if (!href || !(href.startsWith("/uploads/") || /^https?:\/\//i.test(href))) return null;
 
   // Google Drive → preview
   const driveMatch = href.match(/\/file\/d\/([^/]+)/);

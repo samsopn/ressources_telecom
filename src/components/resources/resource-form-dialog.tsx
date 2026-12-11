@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileDropZone } from "@/components/resources/file-drop-zone";
 import { NotesEditor } from "@/components/resources/notes-editor";
@@ -63,6 +63,33 @@ const emptyForm: FormState = {
   mimeType: "",
 };
 
+/** Message d'erreur renvoyé par l'API, sinon le message par défaut. */
+async function errorMessage(response: Response, fallback: string) {
+  const data = await response.json().catch(() => null);
+  return typeof data?.error === "string" ? data.error : fallback;
+}
+
+/** Valeurs du formulaire : la ressource à modifier, ou un formulaire vide. */
+function initialForm(
+  resource: ResourceWithRelations | null | undefined,
+  defaultCategoryId: string | null | undefined
+): FormState {
+  if (!resource) return { ...emptyForm, categoryId: defaultCategoryId ?? "" };
+  return {
+    title: resource.title,
+    description: resource.description ?? "",
+    type: resource.type,
+    url: resource.url ?? "",
+    notes: resource.notes ?? "",
+    categoryId: resource.categoryId ?? "",
+    tagNames: resource.tags.map(({ tag }) => tag.name).join(", "),
+    filePath: resource.filePath ?? "",
+    fileName: resource.fileName ?? "",
+    fileSize: resource.fileSize ?? 0,
+    mimeType: resource.mimeType ?? "",
+  };
+}
+
 export function ResourceFormDialog({
   open,
   onOpenChange,
@@ -70,9 +97,21 @@ export function ResourceFormDialog({
   defaultCategoryId,
 }: ResourceFormDialogProps) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<FormState>(emptyForm);
+  const [form, setForm] = useState<FormState>(() => initialForm(resource, defaultCategoryId));
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // À chaque ouverture (ou changement de ressource), le formulaire repart des bonnes valeurs.
+  // Ajustement pendant le rendu plutôt qu'un useEffect : pas de rendu intermédiaire périmé.
+  const sessionKey = open ? `${resource?.id ?? "new"}|${defaultCategoryId ?? ""}` : null;
+  const [prevSessionKey, setPrevSessionKey] = useState<string | null>(null);
+  if (sessionKey !== prevSessionKey) {
+    setPrevSessionKey(sessionKey);
+    if (sessionKey) {
+      setForm(initialForm(resource, defaultCategoryId));
+      setError(null);
+    }
+  }
 
   const { data: folders = [] } = useQuery({
     queryKey: ["folders"],
@@ -93,37 +132,25 @@ export function ResourceFormDialog({
       .sort((a, b) => a.label.localeCompare(b.label, "fr", { sensitivity: "base" }));
   }, [folders]);
 
-  useEffect(() => {
-    if (!open) return;
-
-    if (resource) {
-      setForm({
-        title: resource.title,
-        description: resource.description ?? "",
-        type: resource.type,
-        url: resource.url ?? "",
-        notes: resource.notes ?? "",
-        categoryId: resource.categoryId ?? "",
-        tagNames: resource.tags.map(({ tag }) => tag.name).join(", "),
-        filePath: resource.filePath ?? "",
-        fileName: resource.fileName ?? "",
-        fileSize: resource.fileSize ?? 0,
-        mimeType: resource.mimeType ?? "",
-      });
-    } else {
-      setForm({ ...emptyForm, categoryId: defaultCategoryId ?? "" });
-    }
-    setError(null);
-  }, [open, resource, defaultCategoryId]);
-
   const saveResource = useMutation({
     mutationFn: async () => {
+      const filePayload =
+        form.type === "FILE" && form.filePath
+          ? {
+              filePath: form.filePath,
+              fileName: form.fileName,
+              fileSize: form.fileSize,
+              mimeType: form.mimeType,
+            }
+          : {};
+      // Chaînes vides envoyées telles quelles : vider un champ l'efface bien en modification
       const payload = {
         title: form.title,
-        description: form.description || undefined,
+        description: form.description,
         type: form.type,
-        url: form.type === "LINK" ? form.url : undefined,
-        notes: form.notes || undefined,
+        url: form.type === "LINK" ? form.url.trim() : undefined,
+        notes: form.notes,
+        ...filePayload,
         categoryId: form.categoryId || null,
         tagNames: form.tagNames
           .split(",")
@@ -137,27 +164,17 @@ export function ResourceFormDialog({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        if (!response.ok) throw new Error("Échec de la modification");
+        if (!response.ok) throw new Error(await errorMessage(response, "Échec de la modification"));
         return response.json();
       }
 
       const response = await fetch("/api/resources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...payload,
-          ...(form.type === "FILE"
-            ? {
-                filePath: form.filePath,
-                fileName: form.fileName,
-                fileSize: form.fileSize,
-                mimeType: form.mimeType,
-              }
-            : {}),
-        }),
+        body: JSON.stringify(payload),
       });
 
-      if (!response.ok) throw new Error("Échec de la création");
+      if (!response.ok) throw new Error(await errorMessage(response, "Échec de la création"));
       return response.json();
     },
     onSuccess: () => {
@@ -171,7 +188,8 @@ export function ResourceFormDialog({
       queryClient.invalidateQueries({ queryKey: ["history"] });
       onOpenChange(false);
     },
-    onError: () => setError("Impossible d'enregistrer la ressource."),
+    onError: (err) =>
+      setError(err instanceof Error ? err.message : "Impossible d'enregistrer la ressource."),
   });
 
   async function handleFileUpload(file: File) {

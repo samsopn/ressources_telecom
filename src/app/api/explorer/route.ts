@@ -2,29 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { getCurrentUser, unauthorized } from "@/lib/session";
+import { getDescendantFolderIds } from "@/lib/folder-tree";
 
 const resourceInclude = {
   category: true,
   tags: { include: { tag: true } },
 } satisfies Prisma.ResourceInclude;
-
-async function getSubtreeIds(userId: string, rootId: string) {
-  const all = await prisma.category.findMany({
-    where: { userId },
-    select: { id: true, parentId: true },
-  });
-  const result: string[] = [];
-  const stack = [rootId];
-  const seen = new Set<string>();
-  while (stack.length) {
-    const id = stack.pop()!;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    result.push(id);
-    for (const folder of all) if (folder.parentId === id) stack.push(folder.id);
-  }
-  return result;
-}
 
 /**
  * Contenu d'un dossier de l'explorateur.
@@ -69,7 +52,7 @@ export async function GET(request: NextRequest) {
   let where: Prisma.ResourceWhereInput;
   if (q) {
     where = folderId
-      ? { userId: user.id, categoryId: { in: await getSubtreeIds(user.id, folderId) }, ...textFilter }
+      ? { userId: user.id, categoryId: { in: await getDescendantFolderIds(user.id, folderId) }, ...textFilter }
       : { userId: user.id, ...textFilter };
   } else {
     where = { userId: user.id, categoryId: folderId };
