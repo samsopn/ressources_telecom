@@ -9,11 +9,11 @@ import {
   Clock,
   FolderKanban,
   FolderTree,
-  MessagesSquare,
-  ShieldCheck,
   LayoutDashboard,
   Library,
+  MessagesSquare,
   Settings,
+  ShieldCheck,
   Star,
   Tag as TagIcon,
 } from "lucide-react";
@@ -23,16 +23,25 @@ import { cn } from "@/lib/utils";
 import { useSidebar } from "@/providers/sidebar-provider";
 import type { CollectionWithCount, TagWithCount } from "@/lib/types";
 
-const mainNav = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+type NavItem = {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+/* Navigation rangée par usage : chaque page n'apparaît qu'une fois */
+const organizeNav: NavItem[] = [
   { href: "/explorer", label: "Explorateur", icon: FolderTree },
   { href: "/explorer?view=favorites", label: "Favoris", icon: Star },
-  { href: "/assistant", label: "Assistant IA", icon: MessagesSquare },
-  { href: "/collections", label: "Collections", icon: FolderKanban },
-  { href: "/history", label: "Historique", icon: Clock },
-  { href: "/resources", label: "Recherche avancée", icon: Library },
-  { href: "/settings", label: "Paramètres", icon: Settings },
+  { href: "/explorer?view=recent", label: "Récents", icon: Clock },
 ];
+
+const studyNav: NavItem[] = [
+  { href: "/assistant", label: "Assistant IA", icon: MessagesSquare },
+  { href: "/resources", label: "Recherche avancée", icon: Library },
+];
+
+const EXPLORER_VIEWS = ["favorites", "recent"];
 
 async function fetchTags() {
   const response = await fetch("/api/tags");
@@ -46,45 +55,98 @@ async function fetchCollections() {
   return response.json() as Promise<CollectionWithCount[]>;
 }
 
+/** Lien est-il la page courante ? (gère les vues ?view= de l'explorateur) */
+function useIsActive() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const view = searchParams.get("view");
+
+  return (href: string) => {
+    const [path, query] = href.split("?");
+    if (path === "/") return pathname === "/";
+    if (path === "/explorer") {
+      if (pathname !== "/explorer") return false;
+      const hrefView = new URLSearchParams(query).get("view");
+      return hrefView ? view === hrefView : !EXPLORER_VIEWS.includes(view ?? "");
+    }
+    if (path === "/resources") return pathname === "/resources" && !searchParams.get("tag");
+    return pathname === path || pathname.startsWith(`${path}/`);
+  };
+}
+
 function NavLink({
-  href,
-  label,
-  icon: Icon,
+  item,
   isActive,
   collapsed,
   onNavigate,
+  trailing,
 }: {
-  href: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  item: NavItem;
   isActive: boolean;
   collapsed?: boolean;
   onNavigate?: () => void;
+  trailing?: React.ReactNode;
+}) {
+  const Icon = item.icon;
+  return (
+    <div className="flex items-center">
+      <Link
+        href={item.href}
+        onClick={onNavigate}
+        title={collapsed ? item.label : undefined}
+        aria-current={isActive ? "page" : undefined}
+        className={cn(
+          "group flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+          collapsed && "justify-center px-2",
+          isActive
+            ? "bg-primary/10 text-primary"
+            : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        )}
+      >
+        <Icon
+          className={cn(
+            "size-4 shrink-0",
+            isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+          )}
+        />
+        {!collapsed ? <span className="truncate">{item.label}</span> : null}
+      </Link>
+      {!collapsed ? trailing : null}
+    </div>
+  );
+}
+
+/** Titre de section ; en mode réduit, simple trait de séparation. */
+function SectionTitle({ label, collapsed }: { label: string; collapsed?: boolean }) {
+  if (collapsed) return <div className="mx-2 mb-2 border-t border-sidebar-border" />;
+  return (
+    <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+      {label}
+    </p>
+  );
+}
+
+function ToggleButton({
+  open,
+  onClick,
+  label,
+}: {
+  open: boolean;
+  onClick: () => void;
+  label: string;
 }) {
   return (
-    <Link
-      href={href}
-      onClick={onNavigate}
-      title={collapsed ? label : undefined}
-      className={cn(
-        "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-        collapsed && "justify-center px-2",
-        isActive
-          ? "bg-primary/10 text-primary"
-          : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-      )}
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={open}
+      aria-label={open ? `Masquer ${label}` : `Afficher ${label}`}
+      className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
     >
-      <Icon
-        className={cn(
-          "size-4 shrink-0",
-          isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
-        )}
+      <ChevronDown
+        className={cn("size-3.5 transition-transform duration-200", !open && "-rotate-90")}
       />
-      {!collapsed ? <span className="truncate">{label}</span> : null}
-      {!collapsed && isActive ? (
-        <span className="ml-auto size-1.5 rounded-full bg-primary" />
-      ) : null}
-    </Link>
+    </button>
   );
 }
 
@@ -93,18 +155,14 @@ type SidebarNavProps = {
   onNavigate?: () => void;
 };
 
+/** Pages de travail : Dashboard, Organiser, Étudier. */
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
+  const isActive = useIsActive();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const activeTag = searchParams.get("tag");
-  const [collectionsOpen, setCollectionsOpen] = useState(!collapsed);
+  const [collectionsOpen, setCollectionsOpen] = useState(true);
   const [tagsOpen, setTagsOpen] = useState(false);
-
-  const { data: session } = useSession();
-  const isAdmin = session?.user?.role === "ADMIN";
-  const navItems = isAdmin
-    ? [...mainNav, { href: "/admin", label: "Comptes", icon: ShieldCheck }]
-    : mainNav;
 
   const { data: collections = [] } = useQuery({
     queryKey: ["collections"],
@@ -116,109 +174,87 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
     queryFn: fetchTags,
   });
 
-  function isNavActive(href: string) {
-    if (href === "/") return pathname === "/";
-    if (href === "/explorer?view=favorites") {
-      return pathname === "/explorer" && searchParams.get("view") === "favorites";
-    }
-    if (href === "/explorer") {
-      return pathname === "/explorer" && searchParams.get("view") !== "favorites";
-    }
-    if (href === "/resources") {
-      return (
-        pathname === "/resources" &&
-        !searchParams.get("favorite") &&
-        !searchParams.get("categoryId") &&
-        !searchParams.get("tag") &&
-        !searchParams.get("collectionId")
-      );
-    }
-    return pathname === href || pathname.startsWith(`${href}/`);
-  }
+  const link = (item: NavItem, trailing?: React.ReactNode) => (
+    <NavLink
+      key={item.href}
+      item={item}
+      isActive={isActive(item.href)}
+      collapsed={collapsed}
+      onNavigate={onNavigate}
+      trailing={trailing}
+    />
+  );
 
   return (
-    <nav className="space-y-6">
-      <div className="space-y-1">
-        {!collapsed ? (
-          <p className="mb-2 px-3 text-xs font-medium text-muted-foreground">Menu</p>
-        ) : null}
-        {navItems.map((item) => (
-          <NavLink
-            key={item.href}
-            href={item.href}
-            label={item.label}
-            icon={item.icon}
-            isActive={isNavActive(item.href)}
-            collapsed={collapsed}
-            onNavigate={onNavigate}
-          />
-        ))}
+    <nav aria-label="Navigation principale" className="space-y-5">
+      <div className="space-y-0.5">
+        {link({ href: "/", label: "Dashboard", icon: LayoutDashboard })}
       </div>
 
-      {!collapsed ? (
-        <>
-          <div>
-            <button
-              type="button"
-              onClick={() => setCollectionsOpen((open) => !open)}
-              className="mb-2 flex w-full items-center justify-between px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
-            >
-              <span>Collections</span>
-              <ChevronDown
-                className={cn(
-                  "size-3.5 transition-transform duration-200",
-                  collectionsOpen ? "rotate-0" : "-rotate-90"
-                )}
-              />
-            </button>
-            {collectionsOpen ? (
-              <div className="space-y-0.5">
-                {collections.map((collection) => {
-                  const isActive = pathname === `/collections/${collection.id}`;
-                  return (
-                    <Link
-                      key={collection.id}
-                      href={`/collections/${collection.id}`}
-                      onClick={onNavigate}
-                      className={cn(
-                        "group flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
-                        isActive
-                          ? "bg-primary/10 text-primary"
-                          : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                      )}
-                    >
-                      <span className="truncate">{collection.name}</span>
-                      <Badge variant="secondary" className="shrink-0 text-[10px] tabular-nums">
-                        {collection._count.resources}
-                      </Badge>
-                    </Link>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
+      <div className="space-y-0.5">
+        <SectionTitle label="Organiser" collapsed={collapsed} />
+        {organizeNav.map((item) => link(item))}
 
-          <div>
+        {link(
+          { href: "/collections", label: "Collections", icon: FolderKanban },
+          collections.length ? (
+            <ToggleButton
+              open={collectionsOpen}
+              onClick={() => setCollectionsOpen((open) => !open)}
+              label="les collections"
+            />
+          ) : null
+        )}
+        {!collapsed && collectionsOpen && collections.length ? (
+          <div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">
+            {collections.map((collection) => {
+              const active = pathname === `/collections/${collection.id}`;
+              return (
+                <Link
+                  key={collection.id}
+                  href={`/collections/${collection.id}`}
+                  onClick={onNavigate}
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] transition-colors",
+                    active
+                      ? "bg-primary/10 text-primary"
+                      : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                  )}
+                >
+                  <span className="truncate">{collection.name}</span>
+                  <Badge variant="secondary" className="shrink-0 text-[10px] tabular-nums">
+                    {collection._count.resources}
+                  </Badge>
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {!collapsed ? (
+          <>
             <button
               type="button"
               onClick={() => setTagsOpen((open) => !open)}
-              className="mb-2 flex w-full items-center justify-between px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
+              aria-expanded={tagsOpen}
+              className="group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
-              <span className="flex items-center gap-1.5">
-                <TagIcon className="size-3" />
-                Tags
-              </span>
+              <TagIcon className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+              <span className="flex-1 text-left">Tags</span>
               <ChevronDown
                 className={cn(
-                  "size-3.5 transition-transform duration-200",
-                  tagsOpen ? "rotate-0" : "-rotate-90"
+                  "size-3.5 text-muted-foreground transition-transform duration-200",
+                  !tagsOpen && "-rotate-90"
                 )}
               />
             </button>
             {tagsOpen ? (
-              <div className="flex flex-wrap gap-1.5 px-2">
+              <div className="flex flex-wrap gap-1.5 px-3 pt-1 pb-1">
+                {tags.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">Aucun tag pour l&apos;instant.</p>
+                ) : null}
                 {tags.map((tag) => {
-                  const isActive = activeTag === tag.name;
+                  const active = pathname === "/resources" && activeTag === tag.name;
                   return (
                     <Link
                       key={tag.id}
@@ -229,7 +265,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
                         variant="outline"
                         className={cn(
                           "cursor-pointer text-[11px] transition-colors",
-                          isActive
+                          active
                             ? "border-primary bg-primary/10 text-primary"
                             : "hover:border-primary/30 hover:bg-primary/5"
                         )}
@@ -241,9 +277,40 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
                 })}
               </div>
             ) : null}
-          </div>
-        </>
-      ) : null}
+          </>
+        ) : null}
+      </div>
+
+      <div className="space-y-0.5">
+        <SectionTitle label="Étudier" collapsed={collapsed} />
+        {studyNav.map((item) => link(item))}
+      </div>
+    </nav>
+  );
+}
+
+/** Réglages, séparés des pages de travail : Paramètres et, pour les admins, Comptes. */
+export function SidebarSettingsNav({ collapsed = false, onNavigate }: SidebarNavProps) {
+  const pathname = usePathname();
+  const { data: session } = useSession();
+  const items: NavItem[] = [
+    { href: "/settings", label: "Paramètres", icon: Settings },
+    ...(session?.user?.role === "ADMIN"
+      ? [{ href: "/admin", label: "Comptes", icon: ShieldCheck }]
+      : []),
+  ];
+
+  return (
+    <nav aria-label="Réglages" className="space-y-0.5">
+      {items.map((item) => (
+        <NavLink
+          key={item.href}
+          item={item}
+          isActive={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+          collapsed={collapsed}
+          onNavigate={onNavigate}
+        />
+      ))}
     </nav>
   );
 }
@@ -276,6 +343,9 @@ export function AppSidebar() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
         <SidebarNav collapsed={collapsed} />
+      </div>
+      <div className="shrink-0 border-t border-sidebar-border px-3 py-2">
+        <SidebarSettingsNav collapsed={collapsed} />
       </div>
       <SidebarAccount collapsed={collapsed} />
     </aside>

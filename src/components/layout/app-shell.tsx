@@ -1,20 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
-import { AppSidebar, SidebarNav } from "@/components/layout/app-sidebar";
+import { Suspense } from "react";
+import { AppSidebar, SidebarNav, SidebarSettingsNav } from "@/components/layout/app-sidebar";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSidebar } from "@/providers/sidebar-provider";
 import { Menu } from "lucide-react";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { mobileOpen, setMobileOpen } = useSidebar();
+  // Changer de page change la clé : l'animation d'entrée se rejoue
   const pathname = usePathname();
-  const [enterKey, setEnterKey] = useState(0);
-
-  useEffect(() => {
-    setEnterKey((key) => key + 1);
-  }, [pathname]);
 
   return (
     <div className="mesh-bg flex min-h-screen bg-background">
@@ -34,11 +30,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Suspense fallback={null}>
               <SidebarNav onNavigate={() => setMobileOpen(false)} />
             </Suspense>
+            <div className="mt-5 border-t border-sidebar-border pt-3">
+              <SidebarSettingsNav onNavigate={() => setMobileOpen(false)} />
+            </div>
           </div>
         </SheetContent>
       </Sheet>
 
-      <main key={enterKey} className="page-enter flex min-w-0 flex-1 flex-col">
+      <main key={pathname} className="page-enter flex min-w-0 flex-1 flex-col">
         {children}
       </main>
     </div>

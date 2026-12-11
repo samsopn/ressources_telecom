@@ -1,5 +1,6 @@
-import { HistoryPageClient } from "@/components/pages/history-page";
+import { redirect } from "next/navigation";
 
+/** L'historique est la vue « Récents » de l'explorateur. */
 export default function HistoryPage() {
-  return <HistoryPageClient />;
+  redirect("/explorer?view=recent");
 }
