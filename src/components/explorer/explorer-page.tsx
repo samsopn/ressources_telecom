@@ -14,9 +14,11 @@ import {
   Clock,
   ExternalLink,
   FilePlus2,
+  FileUp,
   FolderInput,
   FolderOpen,
   FolderPlus,
+  FolderUp,
   HardDrive,
   LayoutGrid,
   List,
@@ -77,6 +79,11 @@ import {
 } from "@/lib/folders";
 import { cn, getResourceOpenHref } from "@/lib/utils";
 import { useAppActions } from "@/providers/app-actions-provider";
+import {
+  pickedFromDataTransfer,
+  pickedFromFileList,
+  type PickedFile,
+} from "@/lib/folder-upload";
 import type { ResourceWithRelations } from "@/lib/types";
 
 /* ---------- préférences locales (affichage, tri, arborescence) ---------- */
@@ -127,6 +134,20 @@ async function api(url: string, method: string, body?: unknown) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data?.error || "Opération impossible");
   return data;
+}
+
+/** Taille max d'un fichier (envoi direct navigateur → Vercel Blob). */
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+/** Envois simultanés lors d'un import de dossier. */
+const UPLOAD_CONCURRENCY = 3;
+
+/** Exécute `worker` sur chaque élément, `limit` à la fois. */
+async function runPool<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
+  let next = 0;
+  const lanes = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) await worker(items[next++]);
+  });
+  await Promise.all(lanes);
 }
 
 function chunk<T>(list: T[], size: number) {
@@ -408,23 +429,103 @@ export function ExplorerPageClient() {
     });
   }
 
-  async function uploadFiles(files: File[], targetId: string | null) {
-    if (!files.length) return;
-    const { uploadResourceFile } = await import("@/lib/client-upload");
+  /** Cible des sélecteurs de fichiers / dossier (dossier ouvert, ou dossier cliqué dans l'arborescence). */
+  const uploadTargetRef = useRef<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+
+  function pickUpload(kind: "files" | "folder", targetId: string | null) {
+    uploadTargetRef.current = targetId;
+    const input = kind === "files" ? fileInputRef.current : folderInputRef.current;
+    if (!input) return;
+    input.value = ""; // permet de réimporter le même dossier
+    input.click();
+  }
+
+  /**
+   * Importe des fichiers, en recréant leurs dossiers sous `targetId`.
+   * Un dossier de même nom déjà présent est réutilisé (fusion, comme Windows).
+   */
+  async function uploadPicked(picked: PickedFile[], targetId: string | null) {
+    if (!picked.length) {
+      setNotice({ type: "error", text: "Aucun fichier à importer (dossier vide ?)." });
+      return;
+    }
+    if (
+      picked.length > 300 &&
+      !window.confirm(`Importer ${picked.length} fichiers ? Cela peut prendre plusieurs minutes.`)
+    ) {
+      return;
+    }
+
+    const tooBig = picked.filter(({ file }) => file.size > MAX_UPLOAD_BYTES);
+    const toUpload = picked.filter(({ file }) => file.size <= MAX_UPLOAD_BYTES);
+    const failed: string[] = tooBig.map(({ file }) => `${file.name} (> 50 Mo)`);
+    let createdFolders = 0;
     let done = 0;
-    await run(`${files.length} fichier(s) importé(s)`, async () => {
-      for (const file of files) {
-        setNotice({ type: "info", text: `Import ${done + 1}/${files.length} : ${file.name}…` });
-        const uploaded = await uploadResourceFile(file);
-        await api("/api/resources", "POST", {
-          title: file.name,
-          type: "FILE",
-          ...uploaded,
-          categoryId: targetId,
-        });
-        done += 1;
+
+    const { uploadResourceFile } = await import("@/lib/client-upload");
+
+    const ok = await run(null, async () => {
+      // 1. Dossiers : chemin « A/B » → id, créés parent avant enfant
+      const folderIds = new Map<string, string | null>([["", targetId]]);
+      const paths = [...new Set(toUpload.map(({ dirs }) => dirs.join("/")))]
+        .flatMap((path) => path.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")))
+        .filter((path) => path !== "");
+      for (const path of [...new Set(paths)].sort((a, b) => a.split("/").length - b.split("/").length)) {
+        const parts = path.split("/");
+        const name = parts.at(-1)!.slice(0, 120);
+        const parentId = folderIds.get(parts.slice(0, -1).join("/")) ?? null;
+        const existing = (index.childrenOf.get(parentId) ?? []).find(
+          (folder) => folder.name.toLowerCase() === name.toLowerCase()
+        );
+        if (existing) {
+          folderIds.set(path, existing.id);
+          continue;
+        }
+        setNotice({ type: "info", text: `Création du dossier « ${name} »…` });
+        const created = (await api("/api/folders", "POST", { name, parentId })) as FolderFlat;
+        folderIds.set(path, created.id);
+        createdFolders += 1;
       }
+
+      // 2. Fichiers : un échec n'arrête pas les autres
+      await runPool(toUpload, UPLOAD_CONCURRENCY, async ({ file, dirs }) => {
+        try {
+          const uploaded = await uploadResourceFile(file);
+          await api("/api/resources", "POST", {
+            title: file.name.slice(0, 191),
+            type: "FILE",
+            ...uploaded,
+            categoryId: folderIds.get(dirs.join("/")) ?? targetId,
+          });
+        } catch {
+          failed.push(file.name);
+        }
+        done += 1;
+        setNotice({ type: "info", text: `Import ${done}/${toUpload.length} : ${file.name}` });
+      });
+      return true;
     });
+    if (!ok) return;
+
+    const imported = toUpload.length - (failed.length - tooBig.length);
+    const summary = [
+      `${imported} fichier(s) importé(s)`,
+      createdFolders ? `${createdFolders} dossier(s) créé(s)` : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    setNotice(
+      failed.length
+        ? {
+            type: "error",
+            text: `${summary}. ${failed.length} échec(s) : ${failed.slice(0, 5).join(", ")}${
+              failed.length > 5 ? "…" : ""
+            }`,
+          }
+        : { type: "info", text: summary }
+    );
   }
 
   function paste() {
@@ -555,6 +656,9 @@ export function ExplorerPageClient() {
       { type: "separator" },
       { label: "Nouveau dossier", icon: FolderPlus, disabled: !!view, onSelect: () => void createFolder() },
       { label: "Nouvelle ressource", icon: FilePlus2, shortcut: "N", onSelect: openAddResource },
+      { type: "separator" },
+      { label: "Importer des fichiers…", icon: FileUp, disabled: !!view, onSelect: () => pickUpload("files", folderId) },
+      { label: "Importer un dossier…", icon: FolderUp, disabled: !!view, onSelect: () => pickUpload("folder", folderId) },
     ];
     setMenu({ x: event.clientX, y: event.clientY, entries });
   }
@@ -575,6 +679,11 @@ export function ExplorerPageClient() {
           );
           if (created) navigate(folder?.id ?? null);
         },
+      },
+      {
+        label: "Importer un dossier ici…",
+        icon: FolderUp,
+        onSelect: () => pickUpload("folder", folder?.id ?? null),
       },
     ];
     if (folder) {
@@ -644,9 +753,13 @@ export function ExplorerPageClient() {
       }
       return;
     }
-    if (event.dataTransfer.files.length) {
+    if (event.dataTransfer.types.includes("Files")) {
       event.preventDefault();
-      void uploadFiles(Array.from(event.dataTransfer.files), target);
+      // Lecture des dossiers déposés (et de leurs sous-dossiers)
+      const read = pickedFromDataTransfer(event.dataTransfer);
+      void read()
+        .then((picked) => uploadPicked(picked, target))
+        .catch(() => setNotice({ type: "error", text: "Impossible de lire les éléments déposés." }));
     }
   }
 
@@ -868,15 +981,42 @@ export function ExplorerPageClient() {
             Nouveau
             <ChevronDown className="size-3 opacity-60" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-48">
+          <DropdownMenuContent className="w-60">
             <DropdownMenuItem disabled={!!view} onClick={() => void createFolder()}>
               <FolderPlus /> Dossier
             </DropdownMenuItem>
             <DropdownMenuItem onClick={openAddResource}>
               <FilePlus2 /> Ressource (lien ou fichier)
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!!view} onClick={() => pickUpload("files", folderId)}>
+              <FileUp /> Importer des fichiers…
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!!view} onClick={() => pickUpload("folder", folderId)}>
+              <FolderUp /> Importer un dossier…
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {/* Sélecteurs cachés : fichiers multiples, ou dossier complet avec ses sous-dossiers */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => void uploadPicked(pickedFromFileList(event.target.files), uploadTargetRef.current)}
+        />
+        <input
+          ref={(element) => {
+            folderInputRef.current = element;
+            // Attribut non standard (non typé par React) : sélection d'un dossier entier
+            element?.setAttribute("webkitdirectory", "");
+          }}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => void uploadPicked(pickedFromFileList(event.target.files), uploadTargetRef.current)}
+        />
 
         <span className="mx-1 h-5 w-px shrink-0 bg-border" />
 
@@ -1011,7 +1151,9 @@ export function ExplorerPageClient() {
               ) : (
                 <>
                   <p>Ce dossier est vide.</p>
-                  <p className="text-xs">Glisse des fichiers ici, ou fais un clic droit → Nouveau.</p>
+                  <p className="text-xs">
+                    Glisse des fichiers ou un dossier entier ici, ou utilise Nouveau → Importer un dossier.
+                  </p>
                 </>
               )}
             </div>

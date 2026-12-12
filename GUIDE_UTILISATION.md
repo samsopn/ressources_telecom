@@ -76,6 +76,16 @@ La **sidebar** (à gauche) donne aussi accès aux collections et aux tags. Sur m
 - Formats : PDF, configs, docs, images…
 - Au-delà de 50 Mo → utilise **LINK + Google Drive**
 
+### Importer un dossier entier (avec ses sous-dossiers)
+
+Dans l’**Explorateur**, ouvre le dossier de destination puis :
+- **Nouveau → Importer un dossier…** (ou clic droit sur le fond → Importer un dossier…), choisis le dossier sur ton PC ;
+- ou **glisse le dossier** depuis l’explorateur Windows dans la fenêtre.
+
+L’arborescence est recréée à l’identique (un dossier de même nom déjà présent est réutilisé) et chaque fichier devient une ressource **FILE**.
+Les fichiers de plus de 50 Mo et les fichiers système (`Thumbs.db`, fichiers cachés) sont ignorés ; un récapitulatif s’affiche à la fin.
+**Nouveau → Importer des fichiers…** permet aussi d’en envoyer plusieurs d’un coup.
+
 ---
 
 ## 4. Bien organiser (bonne pratique)
