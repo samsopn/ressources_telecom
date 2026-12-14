@@ -10,13 +10,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Markdown } from "@/components/ui/markdown";
 import { getPreviewEmbedUrl } from "@/lib/preview";
 import type { ResourceDetail, ResourceWithRelations } from "@/lib/types";
-import { getResourceOpenHref } from "@/lib/utils";
+import { getResourceDownloadHref, getResourceOpenHref } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
   Calendar,
+  Download,
   ExternalLink,
   FileText,
   FolderKanban,
@@ -95,6 +96,7 @@ export function ResourceDetailPageClient() {
   }
 
   const externalHref = getResourceOpenHref(resource);
+  const downloadHref = getResourceDownloadHref(resource);
   const previewUrl = getPreviewEmbedUrl(resource);
 
   return (
@@ -137,6 +139,17 @@ export function ResourceDetailPageClient() {
                 <Pencil data-icon="inline-start" />
                 Modifier
               </Button>
+              {downloadHref ? (
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  title="Télécharger le fichier"
+                  aria-label="Télécharger le fichier"
+                  render={<a href={downloadHref} download={resource.fileName ?? ""} />}
+                >
+                  <Download />
+                </Button>
+              ) : null}
               <Button size="sm" render={<a href={externalHref} target="_blank" rel="noreferrer" />}>
                 Ouvrir
                 <ExternalLink data-icon="inline-end" />
