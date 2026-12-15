@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AdminStorageCard } from "@/components/admin/admin-storage-card";
 
 type AdminUser = {
   id: string;
@@ -173,6 +174,8 @@ export function AdminUsersPageClient() {
             </div>
           </Card>
         )}
+
+        {!error ? <AdminStorageCard /> : null}
       </div>
 
       <CreateUserDialog
