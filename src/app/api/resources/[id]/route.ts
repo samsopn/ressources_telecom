@@ -5,6 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { getCurrentUser, notFound, unauthorized } from "@/lib/session";
 import { syncUserTags } from "@/lib/tags";
 import { canAttachFile } from "@/lib/file-access";
+import { deleteFilesIfUnused } from "@/lib/file-cleanup";
 
 const resourceInclude = {
   category: true,
@@ -20,7 +21,7 @@ type RouteContext = {
 };
 
 async function ownedResource(userId: string, id: string) {
-  return prisma.resource.findFirst({ where: { id, userId }, select: { id: true } });
+  return prisma.resource.findFirst({ where: { id, userId }, select: { id: true, filePath: true } });
 }
 
 export async function GET(_request: NextRequest, context: RouteContext) {
@@ -49,7 +50,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
   const { id } = await context.params;
-  if (!(await ownedResource(user.id, id))) return notFound("Ressource introuvable");
+  const previous = await ownedResource(user.id, id);
+  if (!previous) return notFound("Ressource introuvable");
 
   const parsed = resourceSchema.partial().safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -110,6 +112,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       )[2]
     : await update;
 
+  // L'ancien fichier, remplacé par un nouveau, n'est plus utilisé
+  if (previous.filePath && previous.filePath !== resource.filePath) {
+    await deleteFilesIfUnused([previous.filePath]);
+  }
+
   return NextResponse.json(resource);
 }
 
@@ -117,8 +124,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
   const { id } = await context.params;
-  if (!(await ownedResource(user.id, id))) return notFound("Ressource introuvable");
+  const owned = await ownedResource(user.id, id);
+  if (!owned) return notFound("Ressource introuvable");
 
   await prisma.resource.delete({ where: { id } });
+  await deleteFilesIfUnused([owned.filePath]);
   return NextResponse.json({ success: true });
 }

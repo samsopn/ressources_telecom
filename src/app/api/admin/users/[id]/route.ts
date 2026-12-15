@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { adminUserSelect, requireAdmin } from "@/lib/admin";
 import { hashPassword, passwordSchema } from "@/lib/passwords";
+import { deleteFilesIfUnused } from "@/lib/file-cleanup";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -73,6 +74,11 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   const target = await prisma.user.findUnique({ where: { id }, select: { id: true } });
   if (!target) return NextResponse.json({ error: "Compte introuvable" }, { status: 404 });
 
+  const files = await prisma.resource.findMany({
+    where: { userId: id, filePath: { not: null } },
+    select: { filePath: true },
+  });
+
   // Ordre explicite : MySQL refuse les cascades croisées (ressources ↔ dossiers ↔ compte)
   await prisma.$transaction([
     prisma.resource.deleteMany({ where: { userId: id } }), // + liens tags/collections en cascade
@@ -82,6 +88,7 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     prisma.category.deleteMany({ where: { userId: id } }),
     prisma.user.delete({ where: { id } }),
   ]);
+  await deleteFilesIfUnused(files.map((resource) => resource.filePath));
 
   return NextResponse.json({ success: true });
 }

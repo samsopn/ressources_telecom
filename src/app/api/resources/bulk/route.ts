@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, notFound, unauthorized } from "@/lib/session";
 import { syncUserTags } from "@/lib/tags";
+import { deleteFilesIfUnused } from "@/lib/file-cleanup";
 
 const bulkSchema = z.object({
   ids: z.array(z.string().min(1)).min(1).max(100),
@@ -28,7 +29,7 @@ export async function PATCH(request: NextRequest) {
     // Ne garde que les ressources de l'utilisateur
     const owned = await prisma.resource.findMany({
       where: { id: { in: body.ids }, userId: user.id },
-      select: { id: true },
+      select: { id: true, filePath: true },
     });
     const ids = owned.map((resource) => resource.id);
     if (!ids.length) return NextResponse.json({ success: true, count: 0 });
@@ -57,6 +58,7 @@ export async function PATCH(request: NextRequest) {
 
     if (action === "delete") {
       await prisma.resource.deleteMany({ where: { id: { in: ids } } });
+      await deleteFilesIfUnused(owned.map((resource) => resource.filePath));
     }
 
     if (action === "setCategory") {

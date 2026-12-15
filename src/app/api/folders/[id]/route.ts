@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, notFound, unauthorized } from "@/lib/session";
 import { checkFolderParent, findOwnedFolder, getDescendantFolderIds } from "@/lib/folder-tree";
+import { deleteFilesIfUnused } from "@/lib/file-cleanup";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -48,6 +49,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   if (!(await findOwnedFolder(user.id, id))) return notFound("Dossier introuvable");
 
   const ids = await getDescendantFolderIds(user.id, id);
+  const files = await prisma.resource.findMany({
+    where: { categoryId: { in: ids }, userId: user.id, filePath: { not: null } },
+    select: { filePath: true },
+  });
 
   const [deletedResources] = await prisma.$transaction([
     prisma.resource.deleteMany({ where: { categoryId: { in: ids }, userId: user.id } }),
@@ -55,6 +60,7 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     prisma.category.updateMany({ where: { id: { in: ids }, userId: user.id }, data: { parentId: null } }),
     prisma.category.deleteMany({ where: { id: { in: ids }, userId: user.id } }),
   ]);
+  await deleteFilesIfUnused(files.map((resource) => resource.filePath));
 
   return NextResponse.json({
     success: true,

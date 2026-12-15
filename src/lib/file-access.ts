@@ -6,7 +6,7 @@ export function userUploadPrefix(userId: string) {
 }
 
 /** Chemin de stockage d'un fichier (« uploads/… ») s'il vient de nos stockages, sinon null. */
-function storagePathOf(filePath: string): string | null {
+export function storagePathOf(filePath: string): string | null {
   if (filePath.startsWith("/uploads/")) return filePath.slice(1);
   try {
     const url = new URL(filePath);
