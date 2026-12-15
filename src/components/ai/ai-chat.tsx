@@ -5,17 +5,38 @@ import {
   ArrowUp,
   Check,
   Copy,
+  File as FileIcon,
+  FileCode,
+  FileCog,
+  FileSpreadsheet,
   FileText,
+  Link2,
   Loader2,
   MessageSquarePlus,
   NotebookPen,
   RotateCcw,
+  ScrollText,
   Sparkles,
+  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Markdown } from "@/components/ui/markdown";
 import { cn } from "@/lib/utils";
 import { aiDocumentLabel, getAiDocumentKind } from "@/lib/ai-document-kind";
+import { getAiChatProfile, getChatIntro, type AiChatProfile } from "@/lib/ai-chat-profile";
+
+/** Icône d'accueil selon le type de fichier. */
+const PROFILE_ICONS: Record<AiChatProfile, LucideIcon> = {
+  pdf: FileText,
+  word: FileText,
+  notes: FileText,
+  config: FileCog,
+  code: FileCode,
+  data: FileSpreadsheet,
+  log: ScrollText,
+  unreadable: FileIcon,
+  none: Link2,
+};
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -89,6 +110,8 @@ export function AiChat({
   const documentKind = getAiDocumentKind(resource?.filePath, resource?.mimeType);
   const hasDocument = documentKind !== null;
   const documentLabel = documentKind ? aiDocumentLabel(documentKind) : "";
+  const profile = getAiChatProfile(resource?.filePath, resource?.mimeType);
+  const IntroIcon = resource ? PROFILE_ICONS[profile] : Sparkles;
 
   useEffect(() => {
     saveHistory(storageKey, messages);
@@ -225,13 +248,11 @@ export function AiChat({
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
             <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-              {hasDocument ? <FileText className="size-5" /> : <Sparkles className="size-5" />}
+              <IntroIcon className="size-5" />
             </div>
             <p className="max-w-sm text-sm text-muted-foreground">
               {resource
-                ? hasDocument
-                  ? "Pose une question sur ce document : l'IA le lit et te répond à partir de son contenu."
-                  : "Pose une question sur cette ressource."
+                ? getChatIntro(profile)
                 : "Pose n'importe quelle question sur les réseaux et les télécoms."}
             </p>
             {suggestions.length ? (

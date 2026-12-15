@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Markdown } from "@/components/ui/markdown";
 import { getPreviewEmbedUrl } from "@/lib/preview";
+import { getAiChatProfile, getChatSuggestions } from "@/lib/ai-chat-profile";
 import type { ResourceDetail, ResourceWithRelations } from "@/lib/types";
 import { getResourceDownloadHref, getResourceOpenHref } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -187,20 +188,10 @@ export function ResourceDetailPageClient() {
                 filePath: resource.type === "FILE" ? resource.filePath : null,
                 mimeType: resource.mimeType,
               }}
-              suggestions={
-                resource.type === "FILE"
-                  ? [
-                      "Résume ce document en 5 points",
-                      "Explique les formules clés",
-                      "Fais-moi un quiz de 5 questions",
-                      "Quelles notions dois-je maîtriser avant ?",
-                    ]
-                  : [
-                      "De quoi parle cette ressource ?",
-                      "Explique-moi les notions clés",
-                      "Fais-moi un quiz de 5 questions",
-                    ]
-              }
+              // Suggestions adaptées au fichier : cours, config, script, données, journal…
+              suggestions={getChatSuggestions(
+                getAiChatProfile(resource.type === "FILE" ? resource.filePath : null, resource.mimeType)
+              )}
               onSaveToNotes={async (content) => {
                 const current = resource.notes?.trim();
                 await patchResource.mutateAsync({
