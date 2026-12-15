@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Markdown } from "@/components/ui/markdown";
 import { cn } from "@/lib/utils";
+import { aiDocumentLabel, getAiDocumentKind } from "@/lib/ai-document-kind";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -84,9 +85,10 @@ export function AiChat({
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const hasPdf =
-    Boolean(resource?.filePath) &&
-    (resource?.mimeType === "application/pdf" || /\.pdf($|\?)/i.test(resource?.filePath ?? ""));
+  // PDF, Word (.docx) ou fichier texte : l'IA en lit le contenu
+  const documentKind = getAiDocumentKind(resource?.filePath, resource?.mimeType);
+  const hasDocument = documentKind !== null;
+  const documentLabel = documentKind ? aiDocumentLabel(documentKind) : "";
 
   useEffect(() => {
     saveHistory(storageKey, messages);
@@ -203,10 +205,10 @@ export function AiChat({
           </p>
           {resource ? (
             <p className="truncate text-xs text-muted-foreground">
-              {hasPdf
+              {hasDocument
                 ? usedDocument
-                  ? "L'IA a lu le PDF de cette ressource"
-                  : "L'IA lira le PDF de cette ressource"
+                  ? `L'IA a lu ${documentLabel} de cette ressource`
+                  : `L'IA lira ${documentLabel} de cette ressource`
                 : "L'IA connaît le titre, la description et tes notes"}
             </p>
           ) : null}
@@ -223,11 +225,11 @@ export function AiChat({
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
             <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-              {hasPdf ? <FileText className="size-5" /> : <Sparkles className="size-5" />}
+              {hasDocument ? <FileText className="size-5" /> : <Sparkles className="size-5" />}
             </div>
             <p className="max-w-sm text-sm text-muted-foreground">
               {resource
-                ? hasPdf
+                ? hasDocument
                   ? "Pose une question sur ce document : l'IA le lit et te répond à partir de son contenu."
                   : "Pose une question sur cette ressource."
                 : "Pose n'importe quelle question sur les réseaux et les télécoms."}
@@ -296,7 +298,7 @@ export function AiChat({
                   <Loader2 className="size-3.5 animate-spin" />
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {hasPdf && messages.length <= 1 ? "Lecture du PDF et rédaction…" : "L'IA réfléchit…"}
+                  {hasDocument && messages.length <= 1 ? "Lecture du document et rédaction…" : "L'IA réfléchit…"}
                 </span>
               </div>
             ) : null}

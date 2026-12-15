@@ -6,7 +6,7 @@ import {
   runAiAssist,
   type AiAttachment,
 } from "@/lib/ai";
-import { loadPdfForAi, MAX_AI_DOCUMENT_BYTES } from "@/lib/ai-document";
+import { documentProblemNotice, loadDocumentForAi } from "@/lib/ai-document";
 import { userCanAccessFile } from "@/lib/file-access";
 import { getCurrentUser, unauthorized } from "@/lib/session";
 
@@ -41,25 +41,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Requête IA invalide" }, { status: 400 });
     }
 
-    // « Expliquer » et « Tags & catégorie » lisent le PDF de la ressource si possible
+    // « Expliquer » et « Tags & catégorie » lisent le document de la ressource si possible
     let attachment: AiAttachment | undefined;
     let notice: string | undefined;
-    // Le PDF n'est lu que s'il appartient à l'utilisateur
+    // Le document n'est lu que s'il appartient à l'utilisateur
     if (
       parsed.data.action !== "summarize" &&
       parsed.data.filePath &&
       (await userCanAccessFile(user.id, parsed.data.filePath))
     ) {
-      const loaded = await loadPdfForAi(parsed.data.filePath, parsed.data.mimeType);
-      if (loaded.status === "ok") {
-        attachment = { mimeType: loaded.document.mimeType, data: loaded.document.data };
-      } else if (loaded.status === "too-large") {
-        notice = `PDF trop volumineux pour l'IA (max ${Math.round(
-          MAX_AI_DOCUMENT_BYTES / 1024 / 1024
-        )} Mo) : réponse basée sur le titre et les notes.`;
-      } else if (loaded.status === "error") {
-        notice = `PDF illisible (${loaded.message}) : réponse basée sur le titre et les notes.`;
-      }
+      const loaded = await loadDocumentForAi(parsed.data.filePath, parsed.data.mimeType);
+      if (loaded.status === "ok") attachment = loaded.attachment;
+      else notice = documentProblemNotice(loaded, " : réponse basée sur le titre et les notes") ?? undefined;
     }
 
     const result = await runAiAssist(parsed.data, attachment, notice);

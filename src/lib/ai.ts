@@ -12,8 +12,49 @@ export const aiAssistSchema = z.object({
   mimeType: z.string().optional().default(""),
 });
 
-/** Document joint à la requête (PDF en base64). */
-export type AiAttachment = { mimeType: string; data: string };
+/** Fichier envoyé tel quel à Gemini (PDF en base64). */
+type InlineFile = { mimeType: string; data: string };
+
+/**
+ * Document joint à la requête :
+ * - pdf  : lu par Gemini uniquement
+ * - text : texte extrait (Word, fichiers texte), lisible par tous les fournisseurs
+ */
+export type AiAttachment =
+  | ({ kind: "pdf" } & InlineFile)
+  | { kind: "text"; label: string; text: string; truncated: boolean };
+
+/** Ce que l'IA recevra réellement du document, selon le fournisseur. */
+function prepareDocument(attachment: AiAttachment | undefined, provider: "gemini" | "openai") {
+  const pdf: InlineFile | undefined =
+    attachment?.kind === "pdf" && provider === "gemini"
+      ? { mimeType: attachment.mimeType, data: attachment.data }
+      : undefined;
+  const text = attachment?.kind === "text" ? attachment : undefined;
+  const notices: string[] = [];
+  if (attachment?.kind === "pdf" && !pdf) {
+    notices.push("Lecture du PDF disponible uniquement avec Gemini : réponse basée sur le titre et les notes.");
+  }
+  if (text?.truncated) {
+    notices.push(`Document long : l'IA n'a lu que le début de ${text.label}.`);
+  }
+  return { pdf, text, used: Boolean(pdf || text), notices };
+}
+
+/** Place le texte du document avant la question (Gemini comme API compatibles OpenAI). */
+function withDocumentText(content: string, text: Extract<AiAttachment, { kind: "text" }>) {
+  return `Contenu de ${text.label} de la ressource (texte extrait${text.truncated ? ", début seulement" : ""}) :
+"""
+${text.text}
+"""
+
+${content}`;
+}
+
+function joinNotices(...notices: (string | undefined)[]) {
+  const list = notices.filter(Boolean);
+  return list.length ? list.join(" ") : undefined;
+}
 
 export type AiAssistInput = z.infer<typeof aiAssistSchema>;
 
@@ -88,7 +129,7 @@ function buildSystemPrompt(action: AiAssistInput["action"], withDocument: boolea
 
   if (action === "suggest") {
     return `${base}
-${withDocument ? "Le document PDF de la ressource est joint : base-toi d'abord sur son contenu.\n" : ""}À partir des infos d'une ressource, propose une catégorie, des tags et une description courte.
+${withDocument ? "Le document de la ressource est joint (PDF ou texte extrait) : base-toi d'abord sur son contenu.\n" : ""}À partir des infos d'une ressource, propose une catégorie, des tags et une description courte.
 Réponds UNIQUEMENT avec un JSON valide de la forme:
 {"categoryName":"Nom ou null","tags":["tag1","tag2"],"description":"2-3 phrases max"}
 Si une liste de catégories est fournie, categoryName DOIT être l'une d'elles (ou null).
@@ -103,7 +144,7 @@ Ne invente pas de faits absents des notes.`;
 
   if (withDocument) {
     return `${base}
-Le document PDF de la ressource est joint. Lis-le et explique SON contenu de façon pédagogique (niveau étudiant).
+Le document de la ressource est joint (PDF ou texte extrait). Lis-le et explique SON contenu de façon pédagogique (niveau étudiant).
 Structure en Markdown :
 - ## Idée principale (2-3 phrases)
 - ## Plan du document (sections dans l'ordre)
@@ -134,7 +175,7 @@ function buildUserPrompt(input: AiAssistInput) {
   return lines.join("\n");
 }
 
-/** Un message de conversation (le PDF éventuel est joint au premier message utilisateur). */
+/** Un message de conversation (le document éventuel est joint au premier message utilisateur). */
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 /** Modèle de secours (quota et charge séparés du modèle principal). */
@@ -188,7 +229,7 @@ async function callGeminiWithFallback(
   model: string,
   system: string,
   turns: ChatTurn[],
-  attachment?: AiAttachment,
+  attachment?: InlineFile,
   maxOutputTokens?: number
 ) {
   const models = [...new Set([model, GEMINI_FALLBACK_MODEL])];
@@ -230,7 +271,7 @@ async function callGemini(
   model: string,
   system: string,
   turns: ChatTurn[],
-  attachment?: AiAttachment,
+  attachment?: InlineFile,
   maxOutputTokens?: number,
   timeoutMs = AI_TOTAL_BUDGET_MS
 ) {
@@ -363,18 +404,16 @@ export async function runAiAssist(
     );
   }
 
-  // Seul Gemini lit les PDF ; les API compatibles OpenAI reçoivent seulement le texte
-  const document = config.provider === "gemini" ? attachment : undefined;
+  // Seul Gemini lit les PDF ; le texte extrait (Word, fichiers texte) va à tous les fournisseurs
+  const document = prepareDocument(attachment, config.provider);
   const source: AiSource = {
-    usedDocument: Boolean(document),
-    notice:
-      attachment && !document
-        ? "Lecture du PDF disponible uniquement avec Gemini : réponse basée sur le titre et les notes."
-        : notice,
+    usedDocument: document.used,
+    notice: joinNotices(notice, ...document.notices),
   };
 
-  const system = buildSystemPrompt(input.action, Boolean(document));
-  const user = buildUserPrompt(input);
+  const system = buildSystemPrompt(input.action, document.used);
+  const basePrompt = buildUserPrompt(input);
+  const user = document.text ? withDocumentText(basePrompt, document.text) : basePrompt;
 
   const text =
     config.provider === "gemini"
@@ -383,7 +422,7 @@ export async function runAiAssist(
           config.model,
           system,
           [{ role: "user", content: user }],
-          document
+          document.pdf
         )
       : await callOpenAiCompatible(
           config.baseUrl,
@@ -487,7 +526,7 @@ La conversation porte sur cette ressource de l'étudiant :
 - Notes personnelles : ${r.notes || "(aucune)"}
 ${
   withDocument
-    ? "Le document PDF de la ressource est joint au premier message : appuie tes réponses sur son contenu et cite les sections ou pages quand c'est utile."
+    ? "Le document de la ressource (PDF ou texte extrait) est joint au premier message : appuie tes réponses sur son contenu et cite les sections ou pages quand c'est utile."
     : "Le contenu du document n'est pas disponible : appuie-toi sur le titre, la description et les notes, et précise-le si besoin."
 }`;
 }
@@ -504,21 +543,27 @@ export async function runAiChat(
     );
   }
 
-  const document = config.provider === "gemini" ? attachment : undefined;
-  const system = buildChatSystemPrompt(input, Boolean(document));
-  const turns = trimHistory(input.messages);
+  const document = prepareDocument(attachment, config.provider);
+  const system = buildChatSystemPrompt(input, document.used);
+  let turns = trimHistory(input.messages);
+
+  // Le texte extrait est joint au premier message utilisateur, comme le PDF
+  const textDocument = document.text;
+  if (textDocument) {
+    const firstUser = turns.findIndex((turn) => turn.role === "user");
+    turns = turns.map((turn, i) =>
+      i === firstUser ? { ...turn, content: withDocumentText(turn.content, textDocument) } : turn
+    );
+  }
 
   const reply =
     config.provider === "gemini"
-      ? await callGeminiWithFallback(config.apiKey, config.model, system, turns, document, 3000)
+      ? await callGeminiWithFallback(config.apiKey, config.model, system, turns, document.pdf, 3000)
       : await callOpenAiCompatible(config.baseUrl, config.apiKey, config.model, system, turns);
 
   return {
     reply,
-    usedDocument: Boolean(document),
-    notice:
-      attachment && !document
-        ? "Lecture du PDF disponible uniquement avec Gemini."
-        : notice,
+    usedDocument: document.used,
+    notice: joinNotices(notice, ...document.notices),
   };
 }

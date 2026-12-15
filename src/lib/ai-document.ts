@@ -1,21 +1,23 @@
 import { readFile, stat } from "fs/promises";
 import path from "path";
+import mammoth from "mammoth";
 import { getPrivateBlob, isPrivateBlobUrl } from "@/lib/storage";
+import { aiDocumentLabel, fileExtension, getAiDocumentKind, type AiDocumentKind } from "@/lib/ai-document-kind";
+import type { AiAttachment } from "@/lib/ai";
 
-/** Limite d'envoi « inline » à Gemini (requête ≤ 20 Mo une fois encodée en base64). */
+/** Limite d'envoi « inline » à Gemini (requête ≤ 20 Mo une fois encodée en base64). Vaut aussi pour les .docx. */
 export const MAX_AI_DOCUMENT_BYTES = 14 * 1024 * 1024;
-
-export type AiDocument = { mimeType: "application/pdf"; data: string; bytes: number };
+/** Un fichier texte plus gros n'est presque jamais du texte utile (export, log géant…). */
+const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+/** Texte transmis à l'IA (≈ 30 000 tokens) : au-delà, seul le début est envoyé. */
+export const MAX_AI_TEXT_CHARS = 120_000;
 
 export type AiDocumentResult =
-  | { status: "ok"; document: AiDocument }
+  | { status: "ok"; kind: AiDocumentKind; attachment: AiAttachment }
   | { status: "none" }
-  | { status: "too-large"; bytes: number }
-  | { status: "error"; message: string };
-
-export function isPdf(filePath?: string | null, mimeType?: string | null) {
-  return mimeType === "application/pdf" || /\.pdf($|\?)/i.test(filePath ?? "");
-}
+  | { status: "too-large"; kind: AiDocumentKind; bytes: number; limit: number }
+  | { status: "unsupported"; message: string }
+  | { status: "error"; kind: AiDocumentKind; message: string };
 
 /**
  * N'accepte que nos propres fichiers : Vercel Blob (https) ou /uploads local.
@@ -33,7 +35,9 @@ function classify(filePath: string): "blob-private" | "blob-public" | "local" | 
   }
 }
 
-async function streamToBuffer(stream: ReadableStream<Uint8Array>, limit: number) {
+type ReadResult = { tooLarge: true; bytes: number } | { tooLarge: false; buffer: Buffer; bytes: number };
+
+async function streamToBuffer(stream: ReadableStream<Uint8Array>, limit: number): Promise<ReadResult> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -43,69 +47,136 @@ async function streamToBuffer(stream: ReadableStream<Uint8Array>, limit: number)
     total += value.byteLength;
     if (total > limit) {
       await reader.cancel();
-      return { tooLarge: true as const, bytes: total };
+      return { tooLarge: true, bytes: total };
     }
     chunks.push(value);
   }
-  return { tooLarge: false as const, buffer: Buffer.concat(chunks), bytes: total };
+  return { tooLarge: false, buffer: Buffer.concat(chunks), bytes: total };
 }
 
-/** Récupère le PDF d'une ressource pour l'envoyer à l'IA. */
-export async function loadPdfForAi(
+/** Lit un fichier de nos stockages, sans dépasser `limit` octets. Null si le fichier n'est pas à nous. */
+async function readStoredFile(filePath: string, limit: number): Promise<ReadResult | { missing: true } | null> {
+  const kind = classify(filePath);
+  if (!kind) return null;
+
+  if (kind === "local") {
+    const uploadsDir = path.join(process.cwd(), "public", "uploads");
+    const relative = decodeURIComponent(filePath).replace(/^\/uploads\//, "");
+    const fullPath = path.resolve(uploadsDir, relative);
+    // Empêche toute sortie du dossier uploads (../)
+    if (!fullPath.startsWith(uploadsDir + path.sep)) return null;
+    const info = await stat(fullPath);
+    if (info.size > limit) return { tooLarge: true, bytes: info.size };
+    const buffer = await readFile(fullPath);
+    return { tooLarge: false, buffer, bytes: buffer.byteLength };
+  }
+
+  if (kind === "blob-private") {
+    const blob = await getPrivateBlob(filePath);
+    if (!blob || blob.statusCode !== 200 || !blob.stream) return { missing: true };
+    return streamToBuffer(blob.stream, limit);
+  }
+
+  const response = await fetch(filePath);
+  if (!response.ok || !response.body) return { missing: true };
+  const announced = Number(response.headers.get("content-length") ?? 0);
+  if (announced > limit) {
+    await response.body.cancel();
+    return { tooLarge: true, bytes: announced };
+  }
+  return streamToBuffer(response.body, limit);
+}
+
+/** Texte d'un fichier : UTF-8, sinon Windows-1252 (configs et exports Windows). Null si c'est du binaire. */
+function decodeText(buffer: Buffer): string | null {
+  if (buffer.subarray(0, 8192).includes(0)) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buffer).replace(/^﻿/, "");
+  } catch {
+    return new TextDecoder("windows-1252").decode(buffer);
+  }
+}
+
+function textAttachment(kind: AiDocumentKind, text: string): AiDocumentResult {
+  const clean = text.replace(/\r\n/g, "\n").replace(/\n{4,}/g, "\n\n\n").trim();
+  if (!clean) return { status: "error", kind, message: "aucun texte trouvé dans le fichier" };
+  const truncated = clean.length > MAX_AI_TEXT_CHARS;
+  return {
+    status: "ok",
+    kind,
+    attachment: {
+      kind: "text",
+      label: aiDocumentLabel(kind),
+      text: truncated ? clean.slice(0, MAX_AI_TEXT_CHARS) : clean,
+      truncated,
+    },
+  };
+}
+
+/** Récupère le document d'une ressource (PDF, Word .docx ou texte) pour l'envoyer à l'IA. */
+export async function loadDocumentForAi(
   filePath?: string | null,
   mimeType?: string | null
 ): Promise<AiDocumentResult> {
-  if (!filePath || !isPdf(filePath, mimeType)) return { status: "none" };
-
-  const kind = classify(filePath);
+  if (!filePath) return { status: "none" };
+  if (fileExtension(filePath) === "doc") {
+    return {
+      status: "unsupported",
+      message: "Format Word 97-2003 (.doc) non lu par l'IA : enregistre-le en .docx puis réimporte-le.",
+    };
+  }
+  const kind = getAiDocumentKind(filePath, mimeType);
   if (!kind) return { status: "none" };
 
-  try {
-    let result: Awaited<ReturnType<typeof streamToBuffer>>;
+  const limit = kind === "text" ? MAX_TEXT_FILE_BYTES : MAX_AI_DOCUMENT_BYTES;
 
-    if (kind === "local") {
-      const uploadsDir = path.join(process.cwd(), "public", "uploads");
-      const relative = decodeURIComponent(filePath).replace(/^\/uploads\//, "");
-      const fullPath = path.resolve(uploadsDir, relative);
-      // Empêche toute sortie du dossier uploads (../)
-      if (!fullPath.startsWith(uploadsDir + path.sep)) return { status: "none" };
-      const info = await stat(fullPath);
-      if (info.size > MAX_AI_DOCUMENT_BYTES) return { status: "too-large", bytes: info.size };
-      const buffer = await readFile(fullPath);
-      result = { tooLarge: false, buffer, bytes: buffer.byteLength };
-    } else if (kind === "blob-private") {
-      const blob = await getPrivateBlob(filePath);
-      if (!blob || blob.statusCode !== 200 || !blob.stream) {
-        return { status: "error", message: "PDF introuvable sur le stockage" };
-      }
-      result = await streamToBuffer(blob.stream, MAX_AI_DOCUMENT_BYTES);
-    } else {
-      const response = await fetch(filePath);
-      if (!response.ok || !response.body) {
-        return { status: "error", message: "PDF introuvable sur le stockage" };
-      }
-      const announced = Number(response.headers.get("content-length") ?? 0);
-      if (announced > MAX_AI_DOCUMENT_BYTES) {
-        await response.body.cancel();
-        return { status: "too-large", bytes: announced };
-      }
-      result = await streamToBuffer(response.body, MAX_AI_DOCUMENT_BYTES);
+  try {
+    const read = await readStoredFile(filePath, limit);
+    if (!read) return { status: "none" };
+    if ("missing" in read) return { status: "error", kind, message: "fichier introuvable sur le stockage" };
+    if (read.tooLarge) return { status: "too-large", kind, bytes: read.bytes, limit };
+
+    if (kind === "pdf") {
+      return {
+        status: "ok",
+        kind,
+        attachment: { kind: "pdf", mimeType: "application/pdf", data: read.buffer.toString("base64") },
+      };
     }
 
-    if (result.tooLarge) return { status: "too-large", bytes: result.bytes };
+    if (kind === "word") {
+      const { value } = await mammoth.extractRawText({ buffer: read.buffer });
+      return textAttachment(kind, value);
+    }
 
-    return {
-      status: "ok",
-      document: {
-        mimeType: "application/pdf",
-        data: result.buffer.toString("base64"),
-        bytes: result.bytes,
-      },
-    };
+    const text = decodeText(read.buffer);
+    if (text === null) return { status: "error", kind, message: "ce n'est pas un fichier texte" };
+    return textAttachment(kind, text);
   } catch (error) {
     return {
       status: "error",
-      message: error instanceof Error ? error.message : "Lecture du PDF impossible",
+      kind,
+      message: error instanceof Error ? error.message : "lecture impossible",
     };
   }
+}
+
+/**
+ * Message à afficher quand le document n'a pas pu être lu (null s'il n'y a rien à signaler).
+ * `fallback` décrit sur quoi l'IA s'appuie à la place.
+ */
+export function documentProblemNotice(result: AiDocumentResult, fallback: string): string | null {
+  if (result.status === "too-large") {
+    const max = Math.round(result.limit / 1024 / 1024);
+    return `${capitalize(aiDocumentLabel(result.kind))} est trop volumineux pour l'IA (max ${max} Mo)${fallback}.`;
+  }
+  if (result.status === "error") {
+    return `${capitalize(aiDocumentLabel(result.kind))} est illisible (${result.message})${fallback}.`;
+  }
+  if (result.status === "unsupported") return result.message;
+  return null;
+}
+
+function capitalize(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

@@ -5,6 +5,7 @@ import { FileText, Loader2, Sparkles, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Markdown } from "@/components/ui/markdown";
 import { cn } from "@/lib/utils";
+import { getAiDocumentKind } from "@/lib/ai-document-kind";
 
 type AiSourcePayload = { usedDocument?: boolean; notice?: string };
 
@@ -25,7 +26,7 @@ type AiAssistButtonsProps = {
   description: string;
   url?: string;
   notes: string;
-  /** Fichier de la ressource : si c'est un PDF, l'IA lit son contenu (Gemini) */
+  /** Fichier de la ressource : PDF (Gemini), Word .docx ou texte, l'IA lit son contenu */
   filePath?: string | null;
   mimeType?: string | null;
   categoryNames: string[];
@@ -59,9 +60,8 @@ export function AiAssistButtons({
   const [preview, setPreview] = useState<string | null>(null);
   const [previewIsMarkdown, setPreviewIsMarkdown] = useState(false);
   const [source, setSource] = useState<AiSourcePayload | null>(null);
-  const hasPdf =
-    Boolean(filePath) &&
-    (mimeType === "application/pdf" || /\.pdf($|\?)/i.test(filePath ?? ""));
+  const documentKind = getAiDocumentKind(filePath, mimeType);
+  const hasDocument = documentKind !== null;
 
   async function run(action: "suggest" | "summarize" | "explain") {
     setLoading(action);
@@ -180,19 +180,19 @@ export function AiAssistButtons({
           ) : (
             <Sparkles className="size-3.5" />
           )}
-          {hasPdf ? "Expliquer le PDF" : "Expliquer"}
+          {documentKind === "pdf" ? "Expliquer le PDF" : hasDocument ? "Expliquer le document" : "Expliquer"}
         </Button>
       </div>
 
-      {loading && loading !== "summarize" && hasPdf ? (
-        <p className="mt-2 text-xs text-muted-foreground">Lecture du PDF en cours…</p>
+      {loading && loading !== "summarize" && hasDocument ? (
+        <p className="mt-2 text-xs text-muted-foreground">Lecture du document en cours…</p>
       ) : null}
 
       {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
       {source?.usedDocument ? (
         <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-primary">
           <FileText className="size-3.5" />
-          Réponse basée sur le contenu du PDF
+          Réponse basée sur le contenu du document
         </p>
       ) : null}
       {source?.notice ? (

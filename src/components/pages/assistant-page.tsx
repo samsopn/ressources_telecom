@@ -28,7 +28,7 @@ export function AssistantPageClient() {
           ]}
         />
         <p className="mt-3 text-center text-xs text-muted-foreground">
-          Pour discuter d&apos;un document précis, ouvre sa fiche : le chat y lit le PDF.
+          Pour discuter d&apos;un document précis, ouvre sa fiche : le chat y lit le PDF, le document Word ou le fichier texte.
         </p>
       </div>
     </>

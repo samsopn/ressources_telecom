@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { aiChatSchema, isAiConfigured, runAiChat, type AiAttachment } from "@/lib/ai";
-import { loadPdfForAi, MAX_AI_DOCUMENT_BYTES } from "@/lib/ai-document";
+import { documentProblemNotice, loadDocumentForAi } from "@/lib/ai-document";
 import { userCanAccessFile } from "@/lib/file-access";
 import { getCurrentUser, unauthorized } from "@/lib/session";
 
-// Nouvelles tentatives + lecture éventuelle d'un PDF
+// Nouvelles tentatives + lecture éventuelle du document (PDF, Word, texte)
 export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
@@ -28,18 +28,11 @@ export async function POST(request: NextRequest) {
     let notice: string | undefined;
     const resource = parsed.data.resource;
 
-    // Le PDF n'est lu que s'il appartient à l'utilisateur
+    // Le document n'est lu que s'il appartient à l'utilisateur
     if (resource?.filePath && (await userCanAccessFile(user.id, resource.filePath))) {
-      const loaded = await loadPdfForAi(resource.filePath, resource.mimeType);
-      if (loaded.status === "ok") {
-        attachment = { mimeType: loaded.document.mimeType, data: loaded.document.data };
-      } else if (loaded.status === "too-large") {
-        notice = `PDF trop volumineux pour l'IA (max ${Math.round(
-          MAX_AI_DOCUMENT_BYTES / 1024 / 1024
-        )} Mo).`;
-      } else if (loaded.status === "error") {
-        notice = `PDF illisible (${loaded.message}).`;
-      }
+      const loaded = await loadDocumentForAi(resource.filePath, resource.mimeType);
+      if (loaded.status === "ok") attachment = loaded.attachment;
+      else notice = documentProblemNotice(loaded, "") ?? undefined;
     }
 
     const result = await runAiChat(parsed.data, attachment, notice);
