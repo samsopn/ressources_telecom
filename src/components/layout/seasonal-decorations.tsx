@@ -206,10 +206,17 @@ export function SeasonalDecorations() {
     <div aria-hidden className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
       <FallingParticles festivity={festivity} />
       {festivity === "noel" ? (
-        <div className="absolute right-3 bottom-0 flex items-end gap-1 opacity-90">
-          <ChristmasTree size={44} delay={0.6} />
-          <ChristmasTree size={64} delay={0} />
-        </div>
+        <>
+          {/* Petits sapins dans le coin supérieur droit, au ras du bord pour gêner le moins possible l'en-tête */}
+          <div className="absolute top-1 right-1 flex items-start gap-0.5 opacity-90">
+            <ChristmasTree size={20} delay={1.2} />
+            <ChristmasTree size={28} delay={0.3} />
+          </div>
+          <div className="absolute right-3 bottom-0 flex items-end gap-1 opacity-90">
+            <ChristmasTree size={44} delay={0.6} />
+            <ChristmasTree size={64} delay={0} />
+          </div>
+        </>
       ) : null}
     </div>
   );
