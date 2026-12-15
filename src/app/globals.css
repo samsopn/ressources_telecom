@@ -616,3 +616,67 @@
   background: var(--muted);
   font-weight: 600;
 }
+
+/* Décorations des fêtes (neige, confettis…) : voir seasonal-decorations.tsx */
+.festive-particle {
+  position: absolute;
+  top: -40px;
+  line-height: 1;
+  user-select: none;
+  will-change: transform;
+  animation-name: festive-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes festive-fall {
+  0% {
+    transform: translate3d(0, -5vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--festive-sway, 0px), 52vh, 0) rotate(calc(var(--festive-spin, 0deg) / 2));
+  }
+  100% {
+    transform: translate3d(0, 108vh, 0) rotate(var(--festive-spin, 0deg));
+  }
+}
+
+.festive-light {
+  animation: festive-twinkle 1.8s ease-in-out infinite;
+}
+
+.festive-star {
+  transform-origin: 44px 11px;
+  animation: festive-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes festive-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes festive-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 1px #fde047);
+  }
+  50% {
+    filter: drop-shadow(0 0 6px #fde047);
+  }
+}
+
+/* Mouvement réduit demandé par le système : pas de chute, décor fixe seulement */
+@media (prefers-reduced-motion: reduce) {
+  .festive-particle {
+    display: none;
+  }
+  .festive-light,
+  .festive-star {
+    animation: none;
+  }
+}

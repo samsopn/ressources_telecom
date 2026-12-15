@@ -2,12 +2,14 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload, CheckCircle, AlertCircle } from "lucide-react";
+import { Download, Upload, CheckCircle, AlertCircle, PartyPopper } from "lucide-react";
 import { AppHeader } from "@/components/layout/app-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileDropZone } from "@/components/resources/file-drop-zone";
 import { AccountCard } from "@/components/pages/account-card";
+import { useActiveFestivity, useFestiveDecorations } from "@/components/layout/seasonal-decorations";
+import { FESTIVITIES } from "@/lib/festivities";
 
 export function SettingsPageClient() {
   const queryClient = useQueryClient();
@@ -114,6 +116,8 @@ export function SettingsPageClient() {
           </CardContent>
         </Card>
 
+        <FestiveDecorationsCard />
+
         <Card className="glass-card">
           <CardHeader>
             <CardTitle className="font-heading text-base">Raccourcis clavier</CardTitle>
@@ -131,5 +135,35 @@ export function SettingsPageClient() {
         </Card>
       </div>
     </>
+  );
+}
+
+function FestiveDecorationsCard() {
+  const { enabled, setEnabled } = useFestiveDecorations();
+  const festivity = useActiveFestivity();
+
+  return (
+    <Card className="glass-card">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 font-heading">
+          <PartyPopper className="size-5 text-primary" />
+          Animations des fêtes
+        </CardTitle>
+        <CardDescription>
+          Neige et sapins à Noël, confettis au Nouvel An, cœurs à la Saint-Valentin, décor de Pâques et
+          d&apos;Halloween : ils apparaissent tout seuls quand la fête approche. Réglage propre à ce navigateur.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          {festivity
+            ? `En ce moment : ${FESTIVITIES[festivity].label}.`
+            : "Aucune fête en ce moment : rien ne s'affiche."}
+        </p>
+        <Button variant={enabled ? "outline" : "default"} onClick={() => setEnabled(!enabled)}>
+          {enabled ? "Désactiver les animations" : "Activer les animations"}
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
