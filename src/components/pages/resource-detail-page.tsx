@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Markdown } from "@/components/ui/markdown";
 import { getPreviewEmbedUrl } from "@/lib/preview";
+import { getAiDocumentKind } from "@/lib/ai-document-kind";
+import { DocumentPreview } from "@/components/resources/document-preview";
 import { getAiChatProfile, getChatSuggestions } from "@/lib/ai-chat-profile";
 import type { ResourceDetail, ResourceWithRelations } from "@/lib/types";
 import { getResourceDownloadHref, getResourceOpenHref } from "@/lib/utils";
@@ -88,7 +90,11 @@ export function ResourceDetailPageClient() {
 
   const externalHref = getResourceOpenHref(resource);
   const downloadHref = getResourceDownloadHref(resource);
-  const previewUrl = getPreviewEmbedUrl(resource);
+  // Word et texte : aperçu préparé par le serveur ; les autres formats passent par le navigateur
+  const documentKind =
+    resource.type === "FILE" ? getAiDocumentKind(resource.filePath, resource.mimeType) : null;
+  const hasDocumentPreview = documentKind === "word" || documentKind === "text";
+  const previewUrl = hasDocumentPreview ? null : getPreviewEmbedUrl(resource);
 
   return (
     <>
@@ -149,7 +155,12 @@ export function ResourceDetailPageClient() {
           </CardHeader>
 
           <CardContent className="space-y-6">
-            {previewUrl ? (
+            {hasDocumentPreview ? (
+              <div>
+                <h3 className="mb-2 text-sm font-medium text-muted-foreground">Aperçu</h3>
+                <DocumentPreview resourceId={resource.id} title={resource.title} />
+              </div>
+            ) : previewUrl ? (
               <div>
                 <h3 className="mb-2 text-sm font-medium text-muted-foreground">Aperçu</h3>
                 <div className="overflow-hidden rounded-xl border border-border/60 bg-muted/20">

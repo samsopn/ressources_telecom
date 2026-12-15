@@ -185,6 +185,7 @@ export function ResourceFormDialog({
       }
       queryClient.invalidateQueries({ queryKey: ["resource"] });
       queryClient.invalidateQueries({ queryKey: ["resource-related"] });
+      queryClient.invalidateQueries({ queryKey: ["resource-preview"] });
       queryClient.invalidateQueries({ queryKey: ["collection"] });
       queryClient.invalidateQueries({ queryKey: ["resources"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });

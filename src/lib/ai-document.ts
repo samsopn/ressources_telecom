@@ -8,7 +8,7 @@ import type { AiAttachment } from "@/lib/ai";
 /** Limite d'envoi « inline » à Gemini (requête ≤ 20 Mo une fois encodée en base64). Vaut aussi pour les .docx. */
 export const MAX_AI_DOCUMENT_BYTES = 14 * 1024 * 1024;
 /** Un fichier texte plus gros n'est presque jamais du texte utile (export, log géant…). */
-const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
 /** Texte transmis à l'IA (≈ 30 000 tokens) : au-delà, seul le début est envoyé. */
 export const MAX_AI_TEXT_CHARS = 120_000;
 
@@ -55,7 +55,7 @@ async function streamToBuffer(stream: ReadableStream<Uint8Array>, limit: number)
 }
 
 /** Lit un fichier de nos stockages, sans dépasser `limit` octets. Null si le fichier n'est pas à nous. */
-async function readStoredFile(filePath: string, limit: number): Promise<ReadResult | { missing: true } | null> {
+export async function readStoredFile(filePath: string, limit: number): Promise<ReadResult | { missing: true } | null> {
   const kind = classify(filePath);
   if (!kind) return null;
 
@@ -88,7 +88,7 @@ async function readStoredFile(filePath: string, limit: number): Promise<ReadResu
 }
 
 /** Texte d'un fichier : UTF-8, sinon Windows-1252 (configs et exports Windows). Null si c'est du binaire. */
-function decodeText(buffer: Buffer): string | null {
+export function decodeText(buffer: Buffer): string | null {
   if (buffer.subarray(0, 8192).includes(0)) return null;
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(buffer).replace(/^﻿/, "");
