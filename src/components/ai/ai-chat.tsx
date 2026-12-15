@@ -110,6 +110,8 @@ export function AiChat({
     try {
       const response = await fetch("/api/ai/chat", {
         method: "POST",
+        // Le serveur abandonne vers 50 s ; au-delà, la réponse ne viendra plus
+        signal: AbortSignal.timeout(75_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: history.slice(-20),
@@ -127,13 +129,25 @@ export function AiChat({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(typeof data?.error === "string" ? data.error : "L'IA n'a pas répondu");
+        throw new Error(
+          typeof data?.error === "string"
+            ? data.error
+            : response.status === 504
+              ? "Le serveur a coupé la demande : l'IA a mis trop de temps. Réessaie."
+              : "L'IA n'a pas répondu"
+        );
       }
       setUsedDocument(Boolean(data.usedDocument));
       setNotice(data.notice ?? null);
       setMessages([...history, { role: "assistant", content: String(data.reply) }]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "L'IA n'a pas répondu");
+      setError(
+        err instanceof Error && err.name === "TimeoutError"
+          ? "Pas de réponse après 75 secondes. Réessaie, ou pose une question plus courte."
+          : err instanceof Error
+            ? err.message
+            : "L'IA n'a pas répondu"
+      );
     } finally {
       setLoading(false);
       textareaRef.current?.focus();

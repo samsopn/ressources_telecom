@@ -161,8 +161,27 @@ function isTransientGeminiError(error: unknown) {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * Temps total accordé à l'IA, tentatives comprises. Vercel coupe la fonction à 60 s (maxDuration) :
+ * sans cette limite, le serveur était tué en pleine attente et le navigateur restait sans réponse.
+ */
+const AI_TOTAL_BUDGET_MS = 45_000; // + lecture du PDF et de la base : reste sous 60 s
+/** Durée maximale d'une tentative. */
+const AI_ATTEMPT_MAX_MS = 30_000;
+/** En dessous, une nouvelle tentative n'a pas le temps d'aboutir. */
+const AI_MIN_ATTEMPT_MS = 8_000;
+const TIMEOUT_STATUS = 408;
+
+export const AI_TIMEOUT_MESSAGE =
+  "L'IA a mis trop de temps à répondre (document long ou service saturé). Réessaie, ou pose une question plus courte.";
+
+function isTimeoutError(error: unknown) {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
+/**
  * Appelle Gemini avec 2 tentatives par modèle (pause courte entre les deux),
- * puis bascule sur le modèle de secours si Google est saturé ou si le modèle n'existe plus.
+ * puis bascule sur le modèle de secours si Google est saturé, trop lent, ou si le modèle n'existe plus.
+ * Le tout tient dans AI_TOTAL_BUDGET_MS.
  */
 async function callGeminiWithFallback(
   apiKey: string,
@@ -173,22 +192,31 @@ async function callGeminiWithFallback(
   maxOutputTokens?: number
 ) {
   const models = [...new Set([model, GEMINI_FALLBACK_MODEL])];
+  const deadline = Date.now() + AI_TOTAL_BUDGET_MS;
   let lastError: unknown;
 
   for (const candidate of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
+      const remaining = deadline - Date.now();
+      if (remaining < AI_MIN_ATTEMPT_MS) break;
       try {
-        return await callGemini(apiKey, candidate, system, turns, attachment, maxOutputTokens);
+        // Une tentative ne prend pas tout le budget : il en reste pour le modèle de secours
+        const timeout = Math.min(remaining, AI_ATTEMPT_MAX_MS);
+        return await callGemini(apiKey, candidate, system, turns, attachment, maxOutputTokens, timeout);
       } catch (error) {
         lastError = error;
-        const modelGone = error instanceof GeminiError && error.status === 404;
-        if (modelGone) break; // modèle retiré → modèle suivant
+        const status = error instanceof GeminiError ? error.status : 0;
+        if (status === 404) break; // modèle retiré → modèle suivant
+        if (status === TIMEOUT_STATUS) break; // trop lent → le modèle de secours, plus rapide
         if (!isTransientGeminiError(error)) throw error; // ex. clé invalide : inutile d'insister
         if (attempt === 0) await sleep(1500);
       }
     }
   }
 
+  if (lastError instanceof GeminiError && lastError.status === TIMEOUT_STATUS) {
+    throw new Error(AI_TIMEOUT_MESSAGE);
+  }
   if (isTransientGeminiError(lastError)) {
     throw new Error(
       "Gemini est saturé en ce moment (offre gratuite). Réessaie dans une minute."
@@ -203,7 +231,8 @@ async function callGemini(
   system: string,
   turns: ChatTurn[],
   attachment?: AiAttachment,
-  maxOutputTokens?: number
+  maxOutputTokens?: number,
+  timeoutMs = AI_TOTAL_BUDGET_MS
 ) {
   const firstUser = turns.findIndex((turn) => turn.role === "user");
   const contents = turns.map((turn, i) => ({
@@ -216,33 +245,54 @@ async function callGemini(
     ],
   }));
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
-      method: "POST",
-      // Clé en en-tête plutôt que dans l'URL (qui finit dans les logs)
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents,
-        generationConfig: {
-          temperature: 0.4,
-          maxOutputTokens: maxOutputTokens ?? (attachment ? 2500 : 1200),
-        },
-      }),
-    }
-  );
+  // Le délai couvre l'envoi, la génération et la lecture de la réponse
+  const signal = AbortSignal.timeout(timeoutMs);
+  let response: Response;
+  let data: {
+    error?: { message?: string };
+    candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
+  } | null;
+  try {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        signal,
+        // Clé en en-tête plutôt que dans l'URL (qui finit dans les logs)
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents,
+          generationConfig: {
+            temperature: 0.4,
+            maxOutputTokens: maxOutputTokens ?? (attachment ? 2500 : 1200),
+          },
+        }),
+      }
+    );
+    data = await response.json().catch((error) => {
+      if (isTimeoutError(error)) throw error;
+      return null;
+    });
+  } catch (error) {
+    if (isTimeoutError(error)) throw new GeminiError(AI_TIMEOUT_MESSAGE, TIMEOUT_STATUS);
+    throw error;
+  }
 
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
     throw new GeminiError(data?.error?.message || "Erreur Gemini", response.status);
   }
 
-  const text = data?.candidates?.[0]?.content?.parts
-    ?.map((part: { text?: string }) => part.text ?? "")
-    .join("");
+  const candidate = data?.candidates?.[0];
+  const text = candidate?.content?.parts?.map((part) => part.text ?? "").join("");
 
-  if (!text?.trim()) throw new Error("Réponse IA vide");
+  if (!text?.trim()) {
+    throw new Error(
+      candidate?.finishReason === "MAX_TOKENS"
+        ? "Réponse IA coupée avant la fin (trop longue). Pose une question plus précise."
+        : "Réponse IA vide"
+    );
+  }
   return text.trim();
 }
 
@@ -253,20 +303,30 @@ async function callOpenAiCompatible(
   system: string,
   turns: ChatTurn[]
 ) {
-  const response = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.4,
-      messages: [{ role: "system", content: system }, ...turns],
-    }),
-  });
-
-  const data = await response.json().catch(() => null);
+  let response: Response;
+  let data: { error?: { message?: string }; choices?: { message?: { content?: string } }[] } | null;
+  try {
+    response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      signal: AbortSignal.timeout(AI_TOTAL_BUDGET_MS),
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.4,
+        messages: [{ role: "system", content: system }, ...turns],
+      }),
+    });
+    data = await response.json().catch((error) => {
+      if (isTimeoutError(error)) throw error;
+      return null;
+    });
+  } catch (error) {
+    if (isTimeoutError(error)) throw new Error(AI_TIMEOUT_MESSAGE);
+    throw error;
+  }
   if (!response.ok) {
     throw new Error(data?.error?.message || `Erreur API IA (${response.status})`);
   }
