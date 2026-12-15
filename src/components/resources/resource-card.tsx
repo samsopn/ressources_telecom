@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import {
   ExternalLink,
   FileText,
@@ -26,6 +27,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn, getResourceOpenHref } from "@/lib/utils";
 import type { ResourceWithRelations } from "@/lib/types";
 
@@ -47,6 +56,14 @@ export function ResourceCard({
   onSelectChange,
 }: ResourceCardProps) {
   const queryClient = useQueryClient();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  /** Rafraîchit toutes les vues où la ressource peut apparaître. */
+  function refreshViews() {
+    for (const key of ["resources", "resource", "resource-related", "collection", "collections", "explorer", "folders", "stats", "categories", "tags", "history"]) {
+      queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  }
 
   const toggleFavorite = useMutation({
     mutationFn: async () => {
@@ -58,10 +75,7 @@ export function ResourceCard({
       if (!response.ok) throw new Error("Échec de la mise à jour");
       return response.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["resources"] });
-      queryClient.invalidateQueries({ queryKey: ["stats"] });
-    },
+    onSuccess: refreshViews,
   });
 
   const deleteResource = useMutation({
@@ -72,10 +86,8 @@ export function ResourceCard({
       if (!response.ok) throw new Error("Échec de la suppression");
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["resources"] });
-      queryClient.invalidateQueries({ queryKey: ["stats"] });
-      queryClient.invalidateQueries({ queryKey: ["categories"] });
-      queryClient.invalidateQueries({ queryKey: ["tags"] });
+      setConfirmDelete(false);
+      refreshViews();
     },
   });
 
@@ -172,7 +184,7 @@ export function ResourceCard({
                 ) : null}
                 <DropdownMenuItem
                   variant="destructive"
-                  onClick={() => deleteResource.mutate()}
+                  onClick={() => setConfirmDelete(true)}
                 >
                   <Trash2 />
                   Supprimer
@@ -219,6 +231,41 @@ export function ResourceCard({
           <ExternalLink data-icon="inline-end" className="size-3.5" />
         </Button>
       </CardFooter>
+
+      <Dialog
+        open={confirmDelete}
+        onOpenChange={(open) => !deleteResource.isPending && setConfirmDelete(open)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Supprimer définitivement ?</DialogTitle>
+            <DialogDescription>
+              La ressource « {resource.title} » sera supprimée. Il n&apos;y a pas de corbeille :
+              cette action est irréversible.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteResource.isError ? (
+            <p className="text-sm text-destructive">La suppression a échoué. Réessaie.</p>
+          ) : null}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={deleteResource.isPending}
+              onClick={() => setConfirmDelete(false)}
+            >
+              Annuler
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={deleteResource.isPending}
+              onClick={() => deleteResource.mutate()}
+            >
+              <Trash2 data-icon="inline-start" />
+              {deleteResource.isPending ? "Suppression..." : "Supprimer"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

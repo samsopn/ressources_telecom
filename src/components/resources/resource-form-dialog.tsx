@@ -177,7 +177,15 @@ export function ResourceFormDialog({
       if (!response.ok) throw new Error(await errorMessage(response, "Échec de la création"));
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (saved: ResourceWithRelations) => {
+      // La fiche ouverte affiche tout de suite la version enregistrée :
+      // sinon, rouvrir « Modifier » repartait des anciennes valeurs et les réenregistrait.
+      if (resource) {
+        queryClient.setQueryData(["resource", resource.id], saved);
+      }
+      queryClient.invalidateQueries({ queryKey: ["resource"] });
+      queryClient.invalidateQueries({ queryKey: ["resource-related"] });
+      queryClient.invalidateQueries({ queryKey: ["collection"] });
       queryClient.invalidateQueries({ queryKey: ["resources"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
       queryClient.invalidateQueries({ queryKey: ["categories"] });
