@@ -1,7 +1,6 @@
 "use client";
 
 import { AppHeader } from "@/components/layout/app-header";
-import { AiAssistButtons } from "@/components/resources/ai-assist-buttons";
 import { AiChat } from "@/components/ai/ai-chat";
 import { ResourceFormDialog } from "@/components/resources/resource-form-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -40,11 +39,6 @@ async function fetchRelated(id: string) {
   return response.json() as Promise<(ResourceWithRelations & { score: number })[]>;
 }
 
-async function fetchCategories() {
-  const response = await fetch("/api/folders");
-  if (!response.ok) throw new Error("Impossible de charger les dossiers");
-  return response.json() as Promise<{ id: string; name: string }[]>;
-}
 
 export function ResourceDetailPageClient() {
   const params = useParams<{ id: string }>();
@@ -62,10 +56,6 @@ export function ResourceDetailPageClient() {
     enabled: Boolean(params.id),
   });
 
-  const { data: categories = [] } = useQuery({
-    queryKey: ["folders"],
-    queryFn: fetchCategories,
-  });
 
   const patchResource = useMutation({
     mutationFn: async (payload: Record<string, unknown>) => {
@@ -185,30 +175,6 @@ export function ResourceDetailPageClient() {
               </div>
             </div>
 
-            <AiAssistButtons
-              title={resource.title}
-              description={resource.description ?? ""}
-              url={resource.url ?? undefined}
-              notes={resource.notes ?? ""}
-              filePath={resource.type === "FILE" ? resource.filePath : null}
-              mimeType={resource.mimeType}
-              categoryNames={categories.map((category) => category.name)}
-              onApplySuggest={({ categoryName, tags, description }) => {
-                const matched = categories.find(
-                  (category) =>
-                    category.name.toLowerCase() ===
-                    (categoryName ?? "").toLowerCase()
-                );
-                void patchResource.mutateAsync({
-                  ...(matched ? { categoryId: matched.id } : {}),
-                  ...(description ? { description } : {}),
-                  ...(tags.length ? { tagNames: tags } : {}),
-                });
-              }}
-              onApplyNotes={(notes) => {
-                void patchResource.mutateAsync({ notes });
-              }}
-            />
 
             <AiChat
               key={resource.id}
