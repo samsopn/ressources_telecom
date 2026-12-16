@@ -680,3 +680,25 @@
     animation: none;
   }
 }
+
+/* Drapeau qui flotte (Indépendance du Bénin) */
+.festive-flag {
+  transform-origin: left center;
+  animation: festive-wave 3.2s ease-in-out infinite;
+}
+
+@keyframes festive-wave {
+  0%,
+  100% {
+    transform: skewY(0deg) scaleX(1);
+  }
+  50% {
+    transform: skewY(-4deg) scaleX(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-flag {
+    animation: none;
+  }
+}

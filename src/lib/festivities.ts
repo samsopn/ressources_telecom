@@ -1,5 +1,12 @@
 /** Fêtes décorées automatiquement quand elles approchent. */
-export type FestivityId = "noel" | "nouvel-an" | "saint-valentin" | "paques" | "halloween";
+export type FestivityId =
+  | "noel"
+  | "nouvel-an"
+  | "vodun"
+  | "saint-valentin"
+  | "paques"
+  | "independance"
+  | "halloween";
 
 export type Festivity = {
   id: FestivityId;
@@ -9,8 +16,10 @@ export type Festivity = {
 export const FESTIVITIES: Record<FestivityId, Festivity> = {
   noel: { id: "noel", label: "Noël" },
   "nouvel-an": { id: "nouvel-an", label: "Nouvel An" },
+  vodun: { id: "vodun", label: "Fête du Vodun (Vodun Days)" },
   "saint-valentin": { id: "saint-valentin", label: "Saint-Valentin" },
   paques: { id: "paques", label: "Pâques" },
+  independance: { id: "independance", label: "Fête de l'Indépendance du Bénin" },
   halloween: { id: "halloween", label: "Halloween" },
 };
 
@@ -46,7 +55,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Fête à décorer à cette date (heure locale), ou null.
  * Noël : du 1er au 26 décembre · Nouvel An : du 27 décembre au 2 janvier ·
- * Saint-Valentin : du 10 au 14 février · Pâques : la semaine avant et le lundi ·
+ * Fête du Vodun : du 8 au 10 janvier · Saint-Valentin : du 10 au 14 février ·
+ * Pâques : la semaine avant et le lundi · Indépendance du Bénin : du 28 juillet au 1er août ·
  * Halloween : du 25 au 31 octobre.
  */
 export function getActiveFestivity(date: Date): FestivityId | null {
@@ -55,7 +65,9 @@ export function getActiveFestivity(date: Date): FestivityId | null {
 
   if (month === 12 && day <= 26) return "noel";
   if ((month === 12 && day >= 27) || (month === 1 && day <= 2)) return "nouvel-an";
+  if (month === 1 && day >= 8 && day <= 10) return "vodun";
   if (month === 2 && day >= 10 && day <= 14) return "saint-valentin";
+  if ((month === 7 && day >= 28) || (month === 8 && day === 1)) return "independance";
   if (month === 10 && day >= 25) return "halloween";
 
   const easter = dayStart(easterSunday(date.getFullYear()));

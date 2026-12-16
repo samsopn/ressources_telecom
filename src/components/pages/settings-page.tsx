@@ -150,7 +150,8 @@ function FestiveDecorationsCard() {
           Animations des fêtes
         </CardTitle>
         <CardDescription>
-          Neige et sapins à Noël, confettis au Nouvel An, cœurs à la Saint-Valentin, décor de Pâques et
+          Neige et sapins à Noël, confettis au Nouvel An, tambours et cauris pour la Fête du Vodun, drapeau et
+          confettis aux couleurs du Bénin pour l&apos;Indépendance, cœurs à la Saint-Valentin, décor de Pâques et
           d&apos;Halloween : ils apparaissent tout seuls quand la fête approche. Réglage propre à ce navigateur.
         </CardDescription>
       </CardHeader>

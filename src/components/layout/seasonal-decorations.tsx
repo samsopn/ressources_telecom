@@ -94,6 +94,16 @@ const THEMES: Record<FestivityId, ParticleTheme> = {
     colors: ["#f59e0b", "#ef4444", "#3b82f6", "#10b981", "#a855f7", "#eab308"],
     spin: true,
   },
+  vodun: {
+    count: 18,
+    glyphs: ["🥁", "🐚", "✦", "◆"],
+    minSize: 14,
+    maxSize: 24,
+    minDuration: 12,
+    maxDuration: 20,
+    colors: ["#ffffff", "#dc2626", "#4f46e5"],
+    className: "drop-shadow-[0_0_2px_rgba(0,0,0,0.35)]",
+  },
   "saint-valentin": {
     count: 22,
     glyphs: ["❤", "❥", "♥"],
@@ -110,6 +120,17 @@ const THEMES: Record<FestivityId, ParticleTheme> = {
     maxSize: 24,
     minDuration: 12,
     maxDuration: 20,
+  },
+  independance: {
+    count: 42,
+    glyphs: ["▬", "●", "◆", "★"],
+    minSize: 7,
+    maxSize: 14,
+    minDuration: 7,
+    maxDuration: 13,
+    // Couleurs du drapeau béninois
+    colors: ["#008751", "#fcd116", "#e8112d"],
+    spin: true,
   },
   halloween: {
     count: 14,
@@ -196,6 +217,24 @@ function ChristmasTree({ size, delay }: { size: number; delay: number }) {
   );
 }
 
+/** Drapeau du Bénin : bande verte verticale, jaune et rouge horizontales (proportions 3:2). */
+function BeninFlag({ width, pole = false }: { width: number; pole?: boolean }) {
+  const flag = (
+    <svg width={width} height={(width * 2) / 3} viewBox="0 0 90 60" aria-hidden className="festive-flag">
+      <rect x="0" y="0" width="36" height="60" fill="#008751" />
+      <rect x="36" y="0" width="54" height="30" fill="#fcd116" />
+      <rect x="36" y="30" width="54" height="30" fill="#e8112d" />
+    </svg>
+  );
+  if (!pole) return flag;
+  return (
+    <div className="flex items-start">
+      <div className="h-[110px] w-[3px] rounded-full bg-stone-500" />
+      {flag}
+    </div>
+  );
+}
+
 /** Décor de saison (neige et sapins à Noël, confettis au Nouvel An…), sans gêner les clics. */
 export function SeasonalDecorations() {
   const { enabled } = useFestiveDecorations();
@@ -215,6 +254,16 @@ export function SeasonalDecorations() {
           <div className="absolute right-3 bottom-0 flex items-end gap-1 opacity-90">
             <ChristmasTree size={44} delay={0.6} />
             <ChristmasTree size={64} delay={0} />
+          </div>
+        </>
+      ) : null}
+      {festivity === "independance" ? (
+        <>
+          <div className="absolute top-1.5 right-1.5 opacity-90 shadow-sm">
+            <BeninFlag width={30} />
+          </div>
+          <div className="absolute right-4 bottom-0 opacity-90">
+            <BeninFlag width={60} pole />
           </div>
         </>
       ) : null}
