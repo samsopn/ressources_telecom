@@ -12,6 +12,7 @@ import {
   ChevronRight,
   ClipboardPaste,
   Clock,
+  Download,
   ExternalLink,
   FilePlus2,
   FileUp,
@@ -539,6 +540,19 @@ export function ExplorerPageClient() {
     .map((id) => itemByKey.get(resourceKey(id)))
     .filter((item): item is Extract<ExplorerItem, { kind: "resource" }> => item?.kind === "resource");
   const single = selected.size === 1 ? itemByKey.get([...selected][0]) ?? null : null;
+  // Dossier que le bouton « Télécharger en ZIP » vise : celui sélectionné, sinon le dossier ouvert
+  const zipFolderId = single ? (single.kind === "folder" ? single.id : null) : selected.size ? null : folderId;
+
+  /** Télécharge un dossier et tout son contenu en ZIP (l'archive est construite par le serveur). */
+  function downloadFolderZip(id: string) {
+    const link = document.createElement("a");
+    link.href = `/api/folders/${encodeURIComponent(id)}/zip`;
+    link.download = "";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setNotice({ type: "info", text: `Préparation du ZIP « ${index.byId.get(id)?.name ?? "dossier"} »…` });
+  }
 
   function selectItem(item: ExplorerItem, event: React.MouseEvent | KeyboardEvent, opts?: { range?: boolean; toggle?: boolean }) {
     const toggle = opts?.toggle ?? ("ctrlKey" in event && (event.ctrlKey || event.metaKey));
@@ -604,6 +618,9 @@ export function ExplorerPageClient() {
           onSelect: () => window.open(getResourceOpenHref(item.resource), "_blank", "noopener,noreferrer"),
         });
       }
+      if (item.kind === "folder") {
+        entries.push({ label: "Télécharger en ZIP", icon: Download, onSelect: () => downloadFolderZip(item.id) });
+      }
       if (q || view) {
         const parentId = item.kind === "folder" ? item.folder.parentId : item.resource.categoryId;
         entries.push({ label: "Ouvrir l'emplacement", icon: FolderInput, onSelect: () => navigate(parentId ?? null) });
@@ -660,6 +677,12 @@ export function ExplorerPageClient() {
       { label: "Importer des fichiers…", icon: FileUp, disabled: !!view, onSelect: () => pickUpload("files", folderId) },
       { label: "Importer un dossier…", icon: FolderUp, disabled: !!view, onSelect: () => pickUpload("folder", folderId) },
     ];
+    if (folderId) {
+      entries.push(
+        { type: "separator" },
+        { label: "Télécharger ce dossier en ZIP", icon: Download, onSelect: () => downloadFolderZip(folderId) }
+      );
+    }
     setMenu({ x: event.clientX, y: event.clientY, entries });
   }
 
@@ -690,6 +713,7 @@ export function ExplorerPageClient() {
       const payload = { folders: [folder.id], resources: [] };
       entries.push(
         { label: "Coller", icon: ClipboardPaste, disabled: !clipboard, onSelect: () => clipboard && void moveItems(splitKeys(clipboard.keys), folder.id) },
+        { label: "Télécharger en ZIP", icon: Download, onSelect: () => downloadFolderZip(folder.id) },
         { type: "separator" },
         { label: "Déplacer vers…", icon: FolderInput, onSelect: () => setMoveRequest(payload) },
         { label: "Supprimer", icon: Trash2, destructive: true, onSelect: () => setDeleteRequest(payload) }
@@ -1033,6 +1057,12 @@ export function ExplorerPageClient() {
           label={allSelectedFavorite ? "Retirer des favoris" : "Favori"}
           disabled={!selectedResources.length}
           onClick={() => void setFavorite(selectedResources.map((r) => r.id), !allSelectedFavorite)}
+        />
+        <ToolbarButton
+          icon={Download}
+          label="Télécharger en ZIP"
+          disabled={!zipFolderId}
+          onClick={() => zipFolderId && downloadFolderZip(zipFolderId)}
         />
 
         <span className="flex-1" />

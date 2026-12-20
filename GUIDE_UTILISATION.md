@@ -118,6 +118,12 @@ Sans catégorie ni tags, la recherche devient difficile.
 - Clic sur le **titre** → fiche détaillée
 - Bouton **Ouvrir** → lien web, Drive, ou fichier uploadé
 
+### Télécharger un dossier entier (ZIP)
+Dans l’**Explorateur** : clic droit sur un dossier → **Télécharger en ZIP** (ou bouton **Télécharger en ZIP** de la barre d’outils, qui vise le dossier sélectionné, sinon le dossier ouvert).
+- L’archive garde les sous-dossiers ; les liens deviennent des raccourcis `.url` (double-clic pour les ouvrir).
+- Un fichier introuvable sur le stockage est listé dans `_fichiers_introuvables.txt` au lieu de bloquer le ZIP.
+- Très gros dossier : le téléchargement est coupé au bout d’environ 1 minute sur Vercel ; télécharge alors les sous-dossiers un par un.
+
 ---
 
 ## 6. Favoris

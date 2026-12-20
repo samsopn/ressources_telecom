@@ -1,4 +1,6 @@
+import { createReadStream } from "fs";
 import { readFile, stat } from "fs/promises";
+import { Readable } from "stream";
 import path from "path";
 import mammoth from "mammoth";
 import { getPrivateBlob, isPrivateBlobUrl } from "@/lib/storage";
@@ -54,17 +56,51 @@ async function streamToBuffer(stream: ReadableStream<Uint8Array>, limit: number)
   return { tooLarge: false, buffer: Buffer.concat(chunks), bytes: total };
 }
 
+/** Chemin disque d'un fichier « /uploads/… », ou null s'il sortirait du dossier uploads (../). */
+function localUploadPath(filePath: string) {
+  const uploadsDir = path.join(process.cwd(), "public", "uploads");
+  const relative = decodeURIComponent(filePath).replace(/^\/uploads\//, "");
+  const fullPath = path.resolve(uploadsDir, relative);
+  return fullPath.startsWith(uploadsDir + path.sep) ? fullPath : null;
+}
+
+/**
+ * Ouvre un fichier de nos stockages en flux, sans le charger en mémoire.
+ * Null si le fichier n'est pas à nous ou n'existe plus.
+ */
+export async function openStoredFileStream(filePath: string): Promise<ReadableStream<Uint8Array> | null> {
+  const kind = classify(filePath);
+  if (!kind) return null;
+
+  if (kind === "local") {
+    const fullPath = localUploadPath(filePath);
+    if (!fullPath) return null;
+    const info = await stat(fullPath).catch(() => null);
+    if (!info?.isFile()) return null;
+    return Readable.toWeb(createReadStream(fullPath)) as ReadableStream<Uint8Array>;
+  }
+
+  if (kind === "blob-private") {
+    const blob = await getPrivateBlob(filePath);
+    return blob && blob.statusCode === 200 && blob.stream ? blob.stream : null;
+  }
+
+  const response = await fetch(filePath);
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    return null;
+  }
+  return response.body;
+}
+
 /** Lit un fichier de nos stockages, sans dépasser `limit` octets. Null si le fichier n'est pas à nous. */
 export async function readStoredFile(filePath: string, limit: number): Promise<ReadResult | { missing: true } | null> {
   const kind = classify(filePath);
   if (!kind) return null;
 
   if (kind === "local") {
-    const uploadsDir = path.join(process.cwd(), "public", "uploads");
-    const relative = decodeURIComponent(filePath).replace(/^\/uploads\//, "");
-    const fullPath = path.resolve(uploadsDir, relative);
-    // Empêche toute sortie du dossier uploads (../)
-    if (!fullPath.startsWith(uploadsDir + path.sep)) return null;
+    const fullPath = localUploadPath(filePath);
+    if (!fullPath) return null;
     const info = await stat(fullPath);
     if (info.size > limit) return { tooLarge: true, bytes: info.size };
     const buffer = await readFile(fullPath);
