@@ -46,7 +46,7 @@ function createNamer() {
 }
 
 /** Télécharge un dossier, ses sous-dossiers et leurs fichiers dans une archive ZIP. */
-export async function GET(_request: NextRequest, context: RouteContext) {
+export async function GET(request: NextRequest, context: RouteContext) {
   const user = await getCurrentUser();
   if (!user) return unauthorized();
   const { id } = await context.params;
@@ -57,6 +57,8 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   });
   const root = folders.find((folder) => folder.id === id);
   if (!root) return notFound("Dossier introuvable");
+  // Vérification préalable (?check=1) : l'explorateur s'assure que le ZIP est possible avant de le télécharger
+  if (request.nextUrl.searchParams.has("check")) return new Response(null, { status: 204 });
 
   const childrenOf = new Map<string, typeof folders>();
   for (const folder of folders) {

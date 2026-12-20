@@ -543,15 +543,41 @@ export function ExplorerPageClient() {
   // Dossier que le bouton « Télécharger en ZIP » vise : celui sélectionné, sinon le dossier ouvert
   const zipFolderId = single ? (single.kind === "folder" ? single.id : null) : selected.size ? null : folderId;
 
-  /** Télécharge un dossier et tout son contenu en ZIP (l'archive est construite par le serveur). */
+  /**
+   * Télécharge un dossier et tout son contenu en ZIP (l'archive est construite par le serveur).
+   * Le serveur est d'abord interrogé : en cas de souci, un message s'affiche au lieu d'un fichier d'erreur.
+   */
   function downloadFolderZip(id: string) {
-    const link = document.createElement("a");
-    link.href = `/api/folders/${encodeURIComponent(id)}/zip`;
-    link.download = "";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setNotice({ type: "info", text: `Préparation du ZIP « ${index.byId.get(id)?.name ?? "dossier"} »…` });
+    const name = index.byId.get(id)?.name ?? "dossier";
+    const href = `/api/folders/${encodeURIComponent(id)}/zip`;
+    setNotice({ type: "info", text: `Préparation du ZIP « ${name} »…` });
+    void (async () => {
+      let response: Response;
+      try {
+        response = await fetch(`${href}?check=1`, { cache: "no-store" });
+      } catch {
+        setNotice({ type: "error", text: "Téléchargement impossible : vérifie ta connexion Internet puis réessaie." });
+        return;
+      }
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as { error?: string } | null;
+        const text =
+          response.status === 401
+            ? "Ta session a expiré : reconnecte-toi puis relance le téléchargement."
+            : response.status === 404
+              ? `Le dossier « ${name} » n'existe plus : actualise la page.`
+              : data?.error ?? "Téléchargement impossible, réessaie plus tard.";
+        setNotice({ type: "error", text: `ZIP « ${name} » : ${text}` });
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = "";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setNotice({ type: "info", text: `Téléchargement du ZIP « ${name} » lancé.` });
+    })();
   }
 
   function selectItem(item: ExplorerItem, event: React.MouseEvent | KeyboardEvent, opts?: { range?: boolean; toggle?: boolean }) {
