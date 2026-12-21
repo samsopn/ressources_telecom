@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useSyncExternalStore, type CSSProperties } from "react";
-import { getActiveFestivity, isFestivityId, type FestivityId } from "@/lib/festivities";
+import { getActiveFestivity, getFestivityDate, isFestivityId, type FestivityId } from "@/lib/festivities";
 
 const STORAGE_KEY = "festive-decorations";
 const CHANGE_EVENT = "festive-decorations-change";
+const BANNER_KEY = "festive-banner-dismissed";
 
 function subscribe(onChange: () => void) {
   window.addEventListener("storage", onChange);
@@ -51,8 +52,35 @@ export function useActiveFestivity() {
   return value || null;
 }
 
+function readDismissedBanner() {
+  try {
+    return window.localStorage.getItem(BANNER_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Bannière de la fête en haut des pages : visible tant qu'elle n'a pas été fermée.
+ * Fermée pour une fête et une année (« noel-2026 ») : elle revient à la fête suivante.
+ */
+export function useFestiveBanner(festivity: FestivityId | null) {
+  const dismissed = useSyncExternalStore(subscribe, readDismissedBanner, () => "");
+  const { enabled } = useFestiveDecorations();
+  const key = festivity ? `${festivity}-${getFestivityDate(festivity, new Date()).getFullYear()}` : "";
+  const dismiss = () => {
+    try {
+      window.localStorage.setItem(BANNER_KEY, key);
+    } catch {
+      // Stockage indisponible : la bannière reviendra au prochain chargement
+    }
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  };
+  return { visible: enabled && Boolean(festivity) && dismissed !== key, dismiss };
+}
+
 /** Générateur pseudo-aléatoire déterministe : même décor à chaque rendu. */
-function seededRandom(seed: number) {
+export function seededRandom(seed: number) {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
@@ -218,7 +246,7 @@ function ChristmasTree({ size, delay }: { size: number; delay: number }) {
 }
 
 /** Drapeau du Bénin : bande verte verticale, jaune et rouge horizontales (proportions 3:2). */
-function BeninFlag({ width, pole = false }: { width: number; pole?: boolean }) {
+export function BeninFlag({ width, pole = false, poleHeight = 110 }: { width: number; pole?: boolean; poleHeight?: number }) {
   const flag = (
     <svg width={width} height={(width * 2) / 3} viewBox="0 0 90 60" aria-hidden className="festive-flag">
       <rect x="0" y="0" width="36" height="60" fill="#008751" />
@@ -229,7 +257,7 @@ function BeninFlag({ width, pole = false }: { width: number; pole?: boolean }) {
   if (!pole) return flag;
   return (
     <div className="flex items-start">
-      <div className="h-[110px] w-[3px] rounded-full bg-stone-500" />
+      <div className="w-[3px] rounded-full bg-stone-500" style={{ height: poleHeight }} />
       {flag}
     </div>
   );
@@ -239,6 +267,8 @@ function BeninFlag({ width, pole = false }: { width: number; pole?: boolean }) {
 export function SeasonalDecorations() {
   const { enabled } = useFestiveDecorations();
   const festivity = useActiveFestivity();
+  // La bannière a déjà ses sapins et ses drapeaux : le coin supérieur droit reste libre pour son bouton Fermer
+  const { visible: bannerVisible } = useFestiveBanner(festivity);
   if (!enabled || !festivity) return null;
 
   return (
@@ -247,10 +277,12 @@ export function SeasonalDecorations() {
       {festivity === "noel" ? (
         <>
           {/* Petits sapins dans le coin supérieur droit, au ras du bord pour gêner le moins possible l'en-tête */}
-          <div className="absolute top-1 right-1 flex items-start gap-0.5 opacity-90">
-            <ChristmasTree size={20} delay={1.2} />
-            <ChristmasTree size={28} delay={0.3} />
-          </div>
+          {bannerVisible ? null : (
+            <div className="absolute top-1 right-1 flex items-start gap-0.5 opacity-90">
+              <ChristmasTree size={20} delay={1.2} />
+              <ChristmasTree size={28} delay={0.3} />
+            </div>
+          )}
           <div className="absolute right-3 bottom-0 flex items-end gap-1 opacity-90">
             <ChristmasTree size={44} delay={0.6} />
             <ChristmasTree size={64} delay={0} />
@@ -259,9 +291,11 @@ export function SeasonalDecorations() {
       ) : null}
       {festivity === "independance" ? (
         <>
-          <div className="absolute top-1.5 right-1.5 opacity-90 shadow-sm">
-            <BeninFlag width={30} />
-          </div>
+          {bannerVisible ? null : (
+            <div className="absolute top-1.5 right-1.5 opacity-90 shadow-sm">
+              <BeninFlag width={30} />
+            </div>
+          )}
           <div className="absolute right-4 bottom-0 opacity-90">
             <BeninFlag width={60} pole />
           </div>

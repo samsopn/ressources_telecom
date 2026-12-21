@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { AppSidebar, SidebarNav, SidebarSettingsNav } from "@/components/layout/app-sidebar";
+import { FestiveBanner } from "@/components/layout/festive-banner";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSidebar } from "@/providers/sidebar-provider";
 import { Menu } from "lucide-react";
@@ -37,9 +38,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </SheetContent>
       </Sheet>
 
-      <main key={pathname} className="page-enter flex min-w-0 flex-1 flex-col">
-        {children}
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <FestiveBanner />
+        <main key={pathname} className="page-enter flex min-w-0 flex-1 flex-col">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

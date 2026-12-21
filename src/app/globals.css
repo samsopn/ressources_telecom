@@ -702,3 +702,90 @@
     animation: none;
   }
 }
+
+/* Bannière des fêtes (festive-banner.tsx) */
+.festive-banner-flake {
+  position: absolute;
+  top: -14px;
+  line-height: 1;
+  user-select: none;
+  animation: festive-banner-fall linear infinite;
+}
+
+@keyframes festive-banner-fall {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(var(--festive-sway, 0px), 60px, 0);
+  }
+  100% {
+    transform: translate3d(0, 124px, 0);
+  }
+}
+
+.festive-lamp-glow {
+  animation: festive-lamp 3s ease-in-out infinite;
+}
+
+@keyframes festive-lamp {
+  0%,
+  100% {
+    opacity: 0.95;
+  }
+  45% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.festive-firework {
+  transform-origin: center;
+  animation: festive-burst 2.4s ease-out infinite;
+}
+
+@keyframes festive-burst {
+  0% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
+
+.festive-bob {
+  display: inline-block;
+  animation: festive-bob 2.8s ease-in-out infinite;
+}
+
+@keyframes festive-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-banner-flake {
+    display: none;
+  }
+  .festive-lamp-glow,
+  .festive-firework,
+  .festive-bob {
+    animation: none;
+  }
+}

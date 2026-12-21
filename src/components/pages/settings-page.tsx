@@ -152,7 +152,7 @@ function FestiveDecorationsCard() {
         <CardDescription>
           Neige et sapins à Noël, confettis au Nouvel An, tambours et cauris pour la Fête du Vodun, drapeau et
           confettis aux couleurs du Bénin pour l&apos;Indépendance, cœurs à la Saint-Valentin, décor de Pâques et
-          d&apos;Halloween : ils apparaissent tout seuls quand la fête approche. Réglage propre à ce navigateur.
+          d&apos;Halloween, avec une bannière en haut des pages (fermable d&apos;un clic) : ils apparaissent tout seuls quand la fête approche. Réglage propre à ce navigateur.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center justify-between gap-3">

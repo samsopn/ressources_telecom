@@ -52,6 +52,37 @@ function dayStart(date: Date) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Jour principal d'une fête (25 décembre, 1er janvier, dimanche de Pâques…), la prochaine fois qu'il tombe. */
+export function getFestivityDate(id: FestivityId, today: Date) {
+  const start = dayStart(today);
+  const on = (year: number) => {
+    switch (id) {
+      case "noel":
+        return new Date(year, 11, 25);
+      case "nouvel-an":
+        return new Date(year, 0, 1);
+      case "vodun":
+        return new Date(year, 0, 10);
+      case "saint-valentin":
+        return new Date(year, 1, 14);
+      case "paques":
+        return easterSunday(year);
+      case "independance":
+        return new Date(year, 7, 1);
+      case "halloween":
+        return new Date(year, 9, 31);
+    }
+  };
+  // Une fête passée depuis plus d'une semaine compte pour l'an prochain (Nouvel An vu en décembre…)
+  const thisYear = on(today.getFullYear());
+  return dayStart(thisYear) < start - 7 * DAY_MS ? on(today.getFullYear() + 1) : thisYear;
+}
+
+/** Jours restants avant le jour principal de la fête (0 le jour même, négatif s'il est passé). */
+export function daysUntilFestivity(id: FestivityId, today: Date) {
+  return Math.round((dayStart(getFestivityDate(id, today)) - dayStart(today)) / DAY_MS);
+}
+
 /**
  * Fête à décorer à cette date (heure locale), ou null.
  * Noël : du 1er au 26 décembre · Nouvel An : du 27 décembre au 2 janvier ·
