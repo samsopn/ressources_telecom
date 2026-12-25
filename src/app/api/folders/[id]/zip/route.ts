@@ -3,6 +3,7 @@ import { downloadZip } from "client-zip";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, notFound, unauthorized } from "@/lib/session";
 import { userCanAccessFile } from "@/lib/file-access";
+import { parseResourceLinks, resourceLinkLabel } from "@/lib/resource-links";
 import { openStoredFileStream } from "@/lib/ai-document";
 
 // Le ZIP est envoyé pendant qu'il se construit : la fonction vit tant que le navigateur télécharge.
@@ -87,7 +88,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   const resources = await prisma.resource.findMany({
     where: { userId: user.id, categoryId: { in: [...dirOf.keys()] } },
-    select: { title: true, type: true, url: true, filePath: true, fileName: true, categoryId: true, updatedAt: true },
+    select: { title: true, type: true, url: true, links: true, filePath: true, fileName: true, categoryId: true, updatedAt: true },
     orderBy: { title: "asc" },
   });
 
@@ -107,6 +108,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
         name: uniquePath(dir, `${safeName(resource.title, "lien")}.url`),
         lastModified: resource.updatedAt,
         input: `[InternetShortcut]\r\nURL=${resource.url.replace(/[\r\n]/g, "")}\r\n`,
+      });
+    }
+    // Liens supplémentaires : un raccourci chacun, « Titre - Nom du lien.url »
+    for (const link of parseResourceLinks(resource.links)) {
+      entries.push({
+        name: uniquePath(dir, `${safeName(`${resource.title} - ${resourceLinkLabel(link)}`, "lien")}.url`),
+        lastModified: resource.updatedAt,
+        input: `[InternetShortcut]\r\nURL=${link.url.replace(/[\r\n]/g, "")}\r\n`,
       });
     }
   }

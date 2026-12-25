@@ -6,6 +6,7 @@ import { Prisma, ResourceType } from "@/generated/prisma/client";
 import { getCurrentUser, unauthorized } from "@/lib/session";
 import { syncUserTags } from "@/lib/tags";
 import { canAttachFile } from "@/lib/file-access";
+import { linksData } from "@/lib/resource-links-db";
 
 const resourceInclude = {
   category: true,
@@ -145,6 +146,7 @@ export async function POST(request: NextRequest) {
         description: data.description || null,
         type: data.type,
         url: data.type === "LINK" ? data.url || null : null,
+        ...linksData(data.links),
         filePath: data.type === "FILE" ? data.filePath || null : null,
         fileName: data.type === "FILE" ? data.fileName || null : null,
         fileSize: data.type === "FILE" ? data.fileSize || null : null,

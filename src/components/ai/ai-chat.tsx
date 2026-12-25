@@ -45,6 +45,8 @@ export type ChatResourceContext = {
   title: string;
   description?: string | null;
   url?: string | null;
+  /** Liens supplémentaires de la ressource (« Nom : https://… ») */
+  links?: string[];
   notes?: string | null;
   filePath?: string | null;
   mimeType?: string | null;
@@ -145,6 +147,7 @@ export function AiChat({
                 title: resource.title,
                 description: resource.description ?? "",
                 url: resource.url ?? "",
+                links: resource.links ?? [],
                 notes: resource.notes ?? "",
                 filePath: resource.filePath ?? "",
                 mimeType: resource.mimeType ?? "",

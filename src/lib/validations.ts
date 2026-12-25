@@ -15,11 +15,25 @@ export const httpUrlSchema = z
   .trim()
   .refine(isHttpUrl, "URL invalide (http:// ou https:// attendu)");
 
+/** Liens supplémentaires d'une ressource (voir resource-links.ts). */
+export const resourceLinksSchema = z
+  .array(
+    z.object({
+      label: z.string().trim().max(100, "Nom de lien trop long").optional().default(""),
+      url: z
+        .string()
+        .trim()
+        .refine(isHttpUrl, "Lien supplémentaire invalide (http:// ou https:// attendu)"),
+    })
+  )
+  .max(20, "20 liens supplémentaires au maximum");
+
 export const resourceSchema = z.object({
   title: z.string().trim().min(1, "Le titre est requis").max(191, "Titre trop long"),
   description: z.string().optional(),
   type: z.enum(["LINK", "FILE"]),
   url: httpUrlSchema.optional().or(z.literal("")),
+  links: resourceLinksSchema.optional(),
   filePath: z.string().optional(),
   fileName: z.string().optional(),
   fileSize: z.number().optional(),

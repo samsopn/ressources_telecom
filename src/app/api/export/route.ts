@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { parseResourceLinks } from "@/lib/resource-links";
 import { getCurrentUser, unauthorized } from "@/lib/session";
 
 export async function GET() {
@@ -43,6 +44,7 @@ export async function GET() {
       description: resource.description,
       type: resource.type,
       url: resource.url,
+      links: parseResourceLinks(resource.links),
       filePath: resource.filePath,
       fileName: resource.fileName,
       fileSize: resource.fileSize,

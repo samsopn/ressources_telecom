@@ -4,6 +4,8 @@ import { z } from "zod";
 import { getCurrentUser, unauthorized } from "@/lib/session";
 import { syncUserTags } from "@/lib/tags";
 import { canAttachFile } from "@/lib/file-access";
+import { parseResourceLinks } from "@/lib/resource-links";
+import { linksData } from "@/lib/resource-links-db";
 import { isHttpUrl } from "@/lib/validations";
 
 const importSchema = z.object({
@@ -28,6 +30,8 @@ const importSchema = z.object({
         description: z.string().nullable().optional(),
         type: z.enum(["LINK", "FILE"]),
         url: z.string().nullable().optional(),
+        // Liens supplémentaires : lus sans faire échouer l'import (liens non web ignorés)
+        links: z.unknown().optional(),
         filePath: z.string().nullable().optional(),
         fileName: z.string().nullable().optional(),
         fileSize: z.number().nullable().optional(),
@@ -134,6 +138,7 @@ export async function POST(request: NextRequest) {
             type: resource.type,
             // Seuls les liens web sont gardés (pas de javascript:, data:…)
             url: resource.url && isHttpUrl(resource.url) ? resource.url : null,
+            ...linksData(parseResourceLinks(resource.links)),
             filePath,
             fileName: resource.fileName,
             fileSize: resource.fileSize,

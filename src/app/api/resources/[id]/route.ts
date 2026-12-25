@@ -5,6 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { getCurrentUser, notFound, unauthorized } from "@/lib/session";
 import { syncUserTags } from "@/lib/tags";
 import { canAttachFile } from "@/lib/file-access";
+import { linksData } from "@/lib/resource-links-db";
 import { deleteFilesIfUnused } from "@/lib/file-cleanup";
 
 const resourceInclude = {
@@ -84,6 +85,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       ...(data.description !== undefined ? { description: data.description || null } : {}),
       ...(data.type !== undefined ? { type: data.type } : {}),
       ...(data.url !== undefined ? { url: data.url || null } : {}),
+      ...linksData(data.links),
       ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
       ...(data.isFavorite !== undefined ? { isFavorite: data.isFavorite } : {}),
       ...(data.categoryId !== undefined ? { categoryId: data.categoryId || null } : {}),

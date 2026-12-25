@@ -5,6 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileDropZone } from "@/components/resources/file-drop-zone";
 import { NotesEditor } from "@/components/resources/notes-editor";
 import { AiAssistButtons } from "@/components/resources/ai-assist-buttons";
+import { ResourceLinksEditor, type EditableLink } from "@/components/resources/resource-links-editor";
+import { parseResourceLinks } from "@/lib/resource-links";
+import { isHttpUrl } from "@/lib/validations";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,6 +43,7 @@ type FormState = {
   description: string;
   type: "LINK" | "FILE";
   url: string;
+  links: EditableLink[];
   notes: string;
   categoryId: string;
   tagNames: string;
@@ -54,6 +58,7 @@ const emptyForm: FormState = {
   description: "",
   type: "LINK",
   url: "",
+  links: [],
   notes: "",
   categoryId: "",
   tagNames: "",
@@ -80,6 +85,7 @@ function initialForm(
     description: resource.description ?? "",
     type: resource.type,
     url: resource.url ?? "",
+    links: parseResourceLinks(resource.links),
     notes: resource.notes ?? "",
     categoryId: resource.categoryId ?? "",
     tagNames: resource.tags.map(({ tag }) => tag.name).join(", "),
@@ -134,6 +140,16 @@ export function ResourceFormDialog({
 
   const saveResource = useMutation({
     mutationFn: async () => {
+      // Lignes vides ignorées ; une adresse invalide bloque l'enregistrement avec un message clair
+      const links = form.links
+        .map((link) => ({ label: link.label.trim(), url: link.url.trim() }))
+        .filter((link) => link.url);
+      const invalidIndex = links.findIndex((link) => !isHttpUrl(link.url));
+      if (invalidIndex >= 0) {
+        throw new Error(
+          `Lien supplémentaire invalide : « ${links[invalidIndex].url} ». Il doit commencer par http:// ou https://`
+        );
+      }
       const filePayload =
         form.type === "FILE" && form.filePath
           ? {
@@ -149,6 +165,7 @@ export function ResourceFormDialog({
         description: form.description,
         type: form.type,
         url: form.type === "LINK" ? form.url.trim() : undefined,
+        links,
         notes: form.notes,
         ...filePayload,
         categoryId: form.categoryId || null,
@@ -321,6 +338,11 @@ export function ResourceFormDialog({
                 />
               </div>
             )}
+
+            <ResourceLinksEditor
+              links={form.links}
+              onChange={(links) => setForm((current) => ({ ...current, links }))}
+            />
 
             <div className="grid gap-2">
               <Label htmlFor="tags">Tags (séparés par des virgules)</Label>

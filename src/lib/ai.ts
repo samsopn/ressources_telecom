@@ -490,6 +490,7 @@ export const aiChatSchema = z.object({
       title: z.string().optional().default(""),
       description: z.string().optional().default(""),
       url: z.string().optional().default(""),
+      links: z.array(z.string().max(2200)).max(20).optional().default([]),
       notes: z.string().optional().default(""),
       filePath: z.string().optional().default(""),
       mimeType: z.string().optional().default(""),
@@ -523,7 +524,7 @@ La conversation porte sur cette ressource de l'étudiant :
 - Titre : ${r.title || "(vide)"}
 - Description : ${r.description || "(vide)"}
 - URL : ${r.url || "(aucune)"}
-- Notes personnelles : ${r.notes || "(aucune)"}
+${r.links.length ? `- Autres liens (l'IA ne les ouvre pas) : ${r.links.join(" ; ")}\n` : ""}- Notes personnelles : ${r.notes || "(aucune)"}
 ${
   withDocument
     ? "Le document de la ressource (PDF ou texte extrait) est joint au premier message : appuie tes réponses sur son contenu et cite les sections ou pages quand c'est utile."

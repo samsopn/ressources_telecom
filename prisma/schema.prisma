@@ -105,6 +105,8 @@ model Resource {
   description  String?              @db.Text
   type         ResourceType
   url          String?              @db.Text
+  /// Liens supplémentaires : [{ label, url }]
+  links        Json?
   filePath     String?              @db.Text
   fileName     String?
   fileSize     Int?

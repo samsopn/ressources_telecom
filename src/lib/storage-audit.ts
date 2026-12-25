@@ -1,5 +1,7 @@
 import { del, list } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/generated/prisma/client";
+import { parseResourceLinks } from "@/lib/resource-links";
 import { storagePathOf } from "@/lib/file-access";
 
 /** Un fichier envoyé il y a moins de 24 h peut appartenir à un formulaire pas encore enregistré. */
@@ -63,6 +65,14 @@ async function collectUsedReferences() {
   for (const resource of withFiles) {
     add(resource.filePath);
     add(resource.url);
+  }
+
+  const withExtraLinks = await prisma.resource.findMany({
+    where: { links: { not: Prisma.AnyNull } },
+    select: { links: true },
+  });
+  for (const resource of withExtraLinks) {
+    for (const link of parseResourceLinks(resource.links)) add(link.url);
   }
 
   const withLinksInText = await prisma.resource.findMany({

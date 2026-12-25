@@ -7,10 +7,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Markdown } from "@/components/ui/markdown";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { getPreviewEmbedUrl } from "@/lib/preview";
 import { getAiDocumentKind } from "@/lib/ai-document-kind";
 import { DocumentPreview } from "@/components/resources/document-preview";
 import { getAiChatProfile, getChatSuggestions } from "@/lib/ai-chat-profile";
+import { parseResourceLinks, resourceLinkLabel } from "@/lib/resource-links";
 import type { ResourceDetail, ResourceWithRelations } from "@/lib/types";
 import { getResourceDownloadHref, getResourceOpenHref } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +29,7 @@ import { useParams } from "next/navigation";
 import {
   ArrowLeft,
   Calendar,
+  ChevronDown,
   Download,
   ExternalLink,
   FileText,
@@ -42,6 +53,15 @@ async function fetchRelated(id: string) {
   return response.json() as Promise<(ResourceWithRelations & { score: number })[]>;
 }
 
+
+/** Nom du site d'une adresse (www. retiré). */
+function hostOf(href: string) {
+  try {
+    return new URL(href).hostname.replace(/^www\./, "");
+  } catch {
+    return href;
+  }
+}
 
 export function ResourceDetailPageClient() {
   const params = useParams<{ id: string }>();
@@ -90,6 +110,26 @@ export function ResourceDetailPageClient() {
 
   const externalHref = getResourceOpenHref(resource);
   const downloadHref = getResourceDownloadHref(resource);
+  const extraLinks = parseResourceLinks(resource.links);
+  // Choix proposés par « Ouvrir » : le lien principal ou le fichier, puis les autres liens
+  const openChoices = [
+    ...(externalHref !== "#"
+      ? [
+          {
+            href: externalHref,
+            label: resource.type === "FILE" ? resource.fileName || "Fichier" : "Lien principal",
+            detail: resource.type === "FILE" ? "Fichier de la ressource" : hostOf(externalHref),
+            isFile: resource.type === "FILE",
+          },
+        ]
+      : []),
+    ...extraLinks.map((link) => ({
+      href: link.url,
+      label: resourceLinkLabel(link),
+      detail: hostOf(link.url),
+      isFile: false,
+    })),
+  ];
   // Word et texte : aperçu préparé par le serveur ; les autres formats passent par le navigateur
   const documentKind =
     resource.type === "FILE" ? getAiDocumentKind(resource.filePath, resource.mimeType) : null;
@@ -147,10 +187,48 @@ export function ResourceDetailPageClient() {
                   <Download />
                 </Button>
               ) : null}
-              <Button size="sm" render={<a href={externalHref} target="_blank" rel="noreferrer" />}>
-                Ouvrir
-                <ExternalLink data-icon="inline-end" />
-              </Button>
+              {openChoices.length > 1 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<Button size="sm" />}>
+                    Ouvrir
+                    <ChevronDown data-icon="inline-end" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-72">
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>Quel lien ouvrir ?</DropdownMenuLabel>
+                      {openChoices.map((choice, index) => (
+                        <div key={`${index}-${choice.href}`}>
+                          {index === 1 && externalHref !== "#" ? (
+                            <DropdownMenuSeparator />
+                          ) : null}
+                          <DropdownMenuItem
+                            onClick={() => window.open(choice.href, "_blank", "noopener,noreferrer")}
+                          >
+                            {choice.isFile ? <FileText /> : <Link2 />}
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate">{choice.label}</span>
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {choice.detail}
+                              </span>
+                            </span>
+                            <ExternalLink className="text-muted-foreground" />
+                          </DropdownMenuItem>
+                        </div>
+                      ))}
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <Button
+                  size="sm"
+                  render={
+                    <a href={openChoices[0]?.href ?? "#"} target="_blank" rel="noreferrer" />
+                  }
+                >
+                  Ouvrir
+                  <ExternalLink data-icon="inline-end" />
+                </Button>
+              )}
             </div>
           </CardHeader>
 
@@ -180,6 +258,33 @@ export function ResourceDetailPageClient() {
               </div>
             ) : null}
 
+            {extraLinks.length > 0 ? (
+              <div>
+                <h3 className="mb-2 text-sm font-medium text-muted-foreground">
+                  {extraLinks.length > 1 ? `Autres liens (${extraLinks.length})` : "Autre lien"}
+                </h3>
+                <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
+                  {extraLinks.map((link) => (
+                    <li key={link.url}>
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-3 px-3 py-2 text-sm transition-colors hover:bg-muted/60"
+                      >
+                        <Link2 className="size-4 shrink-0 text-primary" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{resourceLinkLabel(link)}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{link.url}</span>
+                        </span>
+                        <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             <div>
               <h3 className="mb-2 text-sm font-medium text-muted-foreground">Notes personnelles</h3>
               <div className="rounded-lg bg-muted/50 p-3">
@@ -195,6 +300,9 @@ export function ResourceDetailPageClient() {
                 title: resource.title,
                 description: resource.description,
                 url: resource.url,
+                links: extraLinks.map((link) =>
+                  link.label ? `${link.label} : ${link.url}` : link.url
+                ),
                 notes: resource.notes,
                 filePath: resource.type === "FILE" ? resource.filePath : null,
                 mimeType: resource.mimeType,
