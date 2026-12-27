@@ -5,7 +5,8 @@ import { getActiveFestivity, getFestivityDate, isFestivityId, type FestivityId }
 
 const STORAGE_KEY = "festive-decorations";
 const CHANGE_EVENT = "festive-decorations-change";
-const BANNER_KEY = "festive-banner-dismissed";
+// Nouveau nom de clé : les bannières fermées pendant un essai « ?fete=… » (ancienne clé) réapparaissent
+const BANNER_KEY = "festive-banner-closed";
 
 function subscribe(onChange: () => void) {
   window.addEventListener("storage", onChange);
@@ -52,12 +53,29 @@ export function useActiveFestivity() {
   return value || null;
 }
 
+/** Essai d'une fête avec « ?fete=… » dans l'adresse. */
+function isFestivityPreview() {
+  return new URLSearchParams(window.location.search).has("fete");
+}
+
+/**
+ * Fermeture pendant un essai « ?fete=… » : retenue seulement pour cet onglet (sessionStorage),
+ * pour ne pas masquer la vraie bannière le jour de la fête.
+ */
+function bannerStorage(): Storage {
+  return isFestivityPreview() ? window.sessionStorage : window.localStorage;
+}
+
 function readDismissedBanner() {
   try {
-    return window.localStorage.getItem(BANNER_KEY) ?? "";
+    return bannerStorage().getItem(BANNER_KEY) ?? "";
   } catch {
     return "";
   }
+}
+
+function bannerKey(festivity: FestivityId | null) {
+  return festivity ? `${festivity}-${getFestivityDate(festivity, new Date()).getFullYear()}` : "";
 }
 
 /**
@@ -67,16 +85,26 @@ function readDismissedBanner() {
 export function useFestiveBanner(festivity: FestivityId | null) {
   const dismissed = useSyncExternalStore(subscribe, readDismissedBanner, () => "");
   const { enabled } = useFestiveDecorations();
-  const key = festivity ? `${festivity}-${getFestivityDate(festivity, new Date()).getFullYear()}` : "";
+  const key = bannerKey(festivity);
   const dismiss = () => {
     try {
-      window.localStorage.setItem(BANNER_KEY, key);
+      bannerStorage().setItem(BANNER_KEY, key);
     } catch {
       // Stockage indisponible : la bannière reviendra au prochain chargement
     }
     window.dispatchEvent(new Event(CHANGE_EVENT));
   };
-  return { visible: enabled && Boolean(festivity) && dismissed !== key, dismiss };
+  const restore = () => {
+    try {
+      window.localStorage.removeItem(BANNER_KEY);
+      window.sessionStorage.removeItem(BANNER_KEY);
+    } catch {
+      // Stockage indisponible : rien à effacer
+    }
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  };
+  const closed = Boolean(festivity) && dismissed === key;
+  return { visible: enabled && Boolean(festivity) && !closed, closed, dismiss, restore };
 }
 
 /** Générateur pseudo-aléatoire déterministe : même décor à chaque rendu. */

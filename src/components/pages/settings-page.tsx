@@ -8,7 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileDropZone } from "@/components/resources/file-drop-zone";
 import { AccountCard } from "@/components/pages/account-card";
-import { useActiveFestivity, useFestiveDecorations } from "@/components/layout/seasonal-decorations";
+import {
+  useActiveFestivity,
+  useFestiveBanner,
+  useFestiveDecorations,
+} from "@/components/layout/seasonal-decorations";
 import { FESTIVITIES } from "@/lib/festivities";
 
 export function SettingsPageClient() {
@@ -141,6 +145,7 @@ export function SettingsPageClient() {
 function FestiveDecorationsCard() {
   const { enabled, setEnabled } = useFestiveDecorations();
   const festivity = useActiveFestivity();
+  const banner = useFestiveBanner(festivity);
 
   return (
     <Card className="glass-card">
@@ -161,9 +166,16 @@ function FestiveDecorationsCard() {
             ? `En ce moment : ${FESTIVITIES[festivity].label}.`
             : "Aucune fête en ce moment : rien ne s'affiche."}
         </p>
-        <Button variant={enabled ? "outline" : "default"} onClick={() => setEnabled(!enabled)}>
-          {enabled ? "Désactiver les animations" : "Activer les animations"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {enabled && banner.closed ? (
+            <Button variant="outline" onClick={banner.restore}>
+              Réafficher la bannière
+            </Button>
+          ) : null}
+          <Button variant={enabled ? "outline" : "default"} onClick={() => setEnabled(!enabled)}>
+            {enabled ? "Désactiver les animations" : "Activer les animations"}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
